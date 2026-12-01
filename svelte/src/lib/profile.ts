@@ -7,6 +7,7 @@ export interface Profile {
 	displayName: string;
 	bio: string;
 	avatarUrl: string;
+	bannerUrl: string;
 	age: AgeBracket;
 }
 

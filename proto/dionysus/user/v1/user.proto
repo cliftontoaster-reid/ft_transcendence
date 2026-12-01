@@ -28,8 +28,9 @@ message User {
   string display_name = 3;
   string bio = 4;
   string avatar_url = 5;
-  optional AgeBracket age = 6; 
-    }
+  optional AgeBracket age = 6;
+  string banner_url = 7;
+}
 
 // PROFILE
 message CreateProfileRequest {
@@ -58,6 +59,7 @@ message UpdateProfileRequest {
   optional string bio = 3;
   optional string avatar_url = 4;
   optional AgeBracket age = 5;
+  optional string banner_url = 6;
 }
 
 message UpdateProfileResponse {
