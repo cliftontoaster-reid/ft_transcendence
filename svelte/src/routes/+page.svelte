@@ -18,15 +18,21 @@
 
 <script lang="ts">
   import { browser } from '$app/environment';
+  import { navigating } from '$app/state';
   import { getContext } from 'svelte';
   import Color from '$lib/components/CarouselPartical.svelte';
   import CarouselRow from '$lib/components/CarouselRow.svelte';
   import Chat from '$lib/components/chat/Chat.svelte';
   import Overview from '$lib/components/Overview.svelte';
+  import RecommendationRow from '$lib/components/RecommendationRow.svelte';
+  import type { PageData } from './$types';
   import { colors } from '$lib/colors';
+  import { defaultFilm } from '$lib/film';
   import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';
   import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/home.scss';
+
+  let { data }: { data: PageData } = $props();
 
   const carouselCategories = [
     {
@@ -55,26 +61,25 @@
   }));
   const minCategoryItemCount = Math.min(...carouselCategories.map(({ items }) => items.length));
 
-  const searchQuery = getContext<SearchQueryState>(SEARCH_QUERY_CONTEXT);
-  let directMessageContact = $state<string | null>(null);
-  let innerWidth = $state(browser ? window.innerWidth : 1200);
+	const featuredFilm = defaultFilm;
 
-  let responsiveParticlesToShow = $derived.by(() => {
-    if (innerWidth < 200) return 1;
-    if (innerWidth < 450) return 3;
-    if (innerWidth < 1024) return 4;
-    return 7;
-  });
+	const searchQuery = getContext<SearchQueryState>(SEARCH_QUERY_CONTEXT);
+	let directMessageContact = $state<string | null>(null);
+	let innerWidth = $state(browser ? window.innerWidth : 1200);
 
-  let particlesToShow = $derived(Math.min(responsiveParticlesToShow, minCategoryItemCount));
-  let particlesToScroll = $derived(Math.max(1, Math.floor(particlesToShow)));
-  let filteredColors = $derived(
-    colors.filter(
-      (color) =>
-      color.title.toLowerCase().includes(searchQuery.value.toLowerCase()),
-    ),
-  );
-  let isSearching = $derived(searchQuery.value.trim().length > 0);
+	let responsiveParticlesToShow = $derived.by(() => {
+		if (innerWidth < 200) return 1;
+		if (innerWidth < 450) return 3;
+		if (innerWidth < 1024) return 4;
+		return 7;
+	});
+
+	let particlesToShow = $derived(Math.min(responsiveParticlesToShow, minCategoryItemCount));
+	let particlesToScroll = $derived(Math.max(1, Math.floor(particlesToShow)));
+	let filteredColors = $derived(
+		colors.filter((color) => color.title.toLowerCase().includes(searchQuery.value.toLowerCase()))
+	);
+	let isSearching = $derived(searchQuery.value.trim().length > 0);
 </script>
 
 <svelte:window bind:innerWidth />
@@ -103,6 +108,23 @@
         />
       </aside>
     </div>
+
+    {#if navigating}
+      <p class="feedback" role="status">Loading suggestions...</p>
+    {:else}
+      <RecommendationRow
+        title="For you"
+        items={data.forYou}
+        emptyMessage="Watch a few titles to get suggestions here."
+        errorMessage={data.forYouError ? 'Suggestions are unavailable right now.' : undefined}
+      />
+      <RecommendationRow
+        title="Trending now"
+        items={data.trending}
+        emptyMessage="No titles have been watched in the last 30 days."
+        errorMessage={data.trendingError ? 'Trending is unavailable right now.' : undefined}
+      />
+    {/if}
   {/if}
 
   <section class="browse-section" aria-label={m.home_browse_colors_label()}>
@@ -127,3 +149,11 @@
     {/if}
   </section>
 </div>
+
+<style>
+  .feedback {
+    margin: 1.5rem 0 0;
+    color: #ffffff;
+    font-size: 0.95rem;
+  }
+</style>

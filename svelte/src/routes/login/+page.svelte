@@ -25,7 +25,7 @@
 			} else {
 				await passwordLogin(email, password);
 			}
-			await goto('/');
+			await goto('/', { invalidateAll: true });
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.login_error_failed();
 		} finally {
