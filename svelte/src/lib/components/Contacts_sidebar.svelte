@@ -538,7 +538,7 @@
     }
 
     .contact-list {
-      display: flex;
+      display: grid;
       gap: 1rem;
       overflow-x: auto;
     }
