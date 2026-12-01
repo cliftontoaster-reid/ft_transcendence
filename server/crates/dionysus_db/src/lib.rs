@@ -111,6 +111,11 @@ pub fn update_user_profile(
       .set(users::avatar_url.eq(avatar_url))
       .execute(conn)?;
   }
+  if let Some(banner_url) = changes.banner_url {
+    diesel::update(users::table.find(user_id))
+      .set(users::banner_url.eq(banner_url))
+      .execute(conn)?;
+  }
   if let Some(age_bracket) = changes.age_bracket {
     diesel::update(users::table.find(user_id))
       .set(users::age_bracket.eq(age_bracket))
@@ -134,6 +139,7 @@ pub fn validate_profile(
   display_name: Option<&str>,
   bio: Option<&str>,
   avatar_url: Option<&str>,
+  banner_url: Option<&str>,
   age_bracket: Option<i32>,
 ) -> Result<(), &'static str> {
   if username.is_some_and(|value| value.is_empty() || value.len() > 64) {
@@ -148,6 +154,9 @@ pub fn validate_profile(
   if avatar_url.is_some_and(|value| value.len() > 2048) {
     return Err("avatar_url must contain at most 2048 characters");
   }
+  if banner_url.is_some_and(|value| value.len() > 2048) {
+    return Err("banner_url must contain at most 2048 characters");
+  }
   if age_bracket.is_some_and(|value| !(0..=5).contains(&value)) {
     return Err("age_bracket must be between 0 and 5");
   }
@@ -159,4 +168,21 @@ pub fn is_username_conflict(error: &DieselError) -> bool {
     error,
     DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)
   )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::validate_profile;
+
+  #[test]
+  fn banner_url_must_fit_the_users_column_limit() {
+    let maximum_url = "x".repeat(2048);
+    let oversized_url = "x".repeat(2049);
+
+    assert!(validate_profile(None, None, None, None, Some(&maximum_url), None).is_ok());
+    assert_eq!(
+      validate_profile(None, None, None, None, Some(&oversized_url), None),
+      Err("banner_url must contain at most 2048 characters")
+    );
+  }
 }

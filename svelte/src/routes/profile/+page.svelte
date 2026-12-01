@@ -17,6 +17,8 @@
     let usernameStatus = $state<UsernameStatus>('idle');
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
+    let bannerUrlInput = $state<HTMLInputElement>();
+    let bannerFileInput = $state<HTMLInputElement>();
 
     function cancelUsernameCheck() {
         clearTimeout(timer);
@@ -54,6 +56,14 @@
         usernameStatus = 'idle';
     }
 
+    function onBannerUrlInput() {
+        if (bannerUrlInput?.value.trim() && bannerFileInput) bannerFileInput.value = '';
+    }
+
+    function onBannerFileChange() {
+        if (bannerFileInput?.files?.length && bannerUrlInput) bannerUrlInput.value = '';
+    }
+
     $effect(() => cancelUsernameCheck);
 
     function usernameHint(status: UsernameStatus): string | undefined {
@@ -80,6 +90,7 @@
         <form
             class="edit-form"
             method="POST"
+            enctype="multipart/form-data"
             action="?/update"
             use:enhance={() =>
                 async ({ result, update }) => {
@@ -134,6 +145,37 @@
                 />
             </label>
             <label>
+                Avatar image
+                <input
+                    name="avatar_file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                />
+                <span class="hint">PNG, JPEG, GIF or WebP (max 5 MB). A file replaces the URL.</span>
+            </label>
+            <label>
+                Banner URL
+                <input
+                    name="banner_url"
+                    maxlength="2048"
+                    value={form?.values?.banner_url ?? profile.bannerUrl}
+                    bind:this={bannerUrlInput}
+                    oninput={onBannerUrlInput}
+                />
+            </label>
+            <label>
+                Banner image
+                <input
+                    name="banner_file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    bind:this={bannerFileInput}
+                    onchange={onBannerFileChange}
+                />
+                <span class="hint">Choose either a URL or an image file, not both.</span>
+            </label>
+            <label>
+                Bio
                 {m.profile_edit_bio()}
                 <textarea name="bio" maxlength="500">{form?.values?.bio ?? profile.bio}</textarea>
             </label>
@@ -163,7 +205,7 @@
         box-sizing: border-box;
     }
 
-button {
+    button {
         border: none;
         border-radius: 999px;
         padding: 0.9rem 1.4rem;
@@ -172,35 +214,36 @@ button {
         transition: transform 0.15s ease;
     }
 
-button:hover {
+    button:hover {
         transform: translateY(-1px);
     }
 
-.primary {
+    .primary {
         background: #ff8a1d;
         color: #120d09;
     }
 
-@media (max-width: 760px) {
-button {
+    @media (max-width: 760px) {
+        button {
             width: 100%;
         }
-}
+    }
 
-.edit-form {
+    .edit-form {
         display: grid;
         gap: 14px;
         padding: 0 20px 20px;
+        color: #fff;
     }
 
-.edit-form label {
+    .edit-form label {
         display: grid;
         gap: 6px;
         font-size: 0.85rem;
         opacity: 0.85;
     }
 
-.edit-form input,
+    .edit-form input,
     .edit-form textarea,
     .edit-form select {
         font: inherit;
@@ -211,17 +254,17 @@ button {
         padding: 10px 12px;
     }
 
-.edit-form textarea {
+    .edit-form textarea {
         min-height: 96px;
         resize: vertical;
     }
 
-.form-actions {
+    .form-actions {
         display: flex;
         gap: 10px;
     }
 
-.error {
+    .error {
         color: #ff6b6b;
         margin: 0;
     }

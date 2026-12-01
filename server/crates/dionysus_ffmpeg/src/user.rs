@@ -58,6 +58,7 @@ impl UserServiceImpl {
       display_name: user.display_name,
       bio: user.bio.unwrap_or_default(),
       avatar_url: user.avatar_url.unwrap_or_default(),
+      banner_url: user.banner_url.unwrap_or_default(),
       age: user.age_bracket,
     }
   }
@@ -85,6 +86,7 @@ impl UserService for UserServiceImpl {
       Some(&request.display_name),
       Some(&request.bio),
       Some(&request.avatar_url),
+      None,
       age,
     )
     .map_err(Status::invalid_argument)?;
@@ -148,6 +150,7 @@ impl UserService for UserServiceImpl {
       request.display_name.as_deref(),
       request.bio.as_deref(),
       request.avatar_url.as_deref(),
+      request.banner_url.as_deref(),
       age,
     )
     .map_err(Status::invalid_argument)?;
@@ -156,6 +159,7 @@ impl UserService for UserServiceImpl {
       display_name: request.display_name.as_deref(),
       bio: request.bio.as_deref(),
       avatar_url: request.avatar_url.as_deref(),
+      banner_url: request.banner_url.as_deref(),
       age_bracket: request.age.map(|_| age).flatten(),
     };
     let mut connection = self

@@ -18,7 +18,11 @@
 
 <main class="page-shell">
 	<section class="profile-card">
-		<div class="cover"></div>
+		<div class="cover">
+			{#if profile.bannerUrl}
+				<img class="cover-image" src={profile.bannerUrl} alt="" />
+			{/if}
+		</div>
 
 		<div class="profile-header">
 			{#if profile.avatarUrl}
@@ -100,15 +104,27 @@
 	}
 
 	.cover {
-		height: 180px;
+		height: clamp(120px, 18vw, 180px);
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
 		background: linear-gradient(135deg, #ff8a1d 0%, #6a2f00 100%);
+	}
+
+	.cover-image {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 
 	.profile-header {
 		display: flex;
 		gap: 20px;
-		padding: 0 20px 20px;
-		margin-top: -42px;
+		padding: 20px;
 		align-items: end;
 	}
 
@@ -137,15 +153,6 @@
 		justify-content: space-between;
 		align-items: end;
 		gap: 20px;
-	}
-
-	.eyebrow {
-		display: inline-block;
-		font-size: 0.72rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: #ffb06b;
-		margin-bottom: 8px;
 	}
 
 	.identity h1 {
@@ -236,16 +243,12 @@
 			border-radius: 12px;
 			min-height: 0;
 		}
-		.cover {
-			height: 120px;
-		}
 		.profile-header {
 			display: flex;
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 12px;
-			padding: 0 16px 16px;
-			margin-top: -28px;
+			padding: 16px;
 		}
 		.avatar {
 			width: 92px;
