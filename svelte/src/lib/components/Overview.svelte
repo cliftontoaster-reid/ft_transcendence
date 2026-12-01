@@ -152,26 +152,34 @@
 
   .actions {
     display: flex;
-    gap: 1rem;
+    gap: 0.75rem;
     align-items: center;
   }
 
   .btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: clamp(0.5rem, 1vw, 0.75rem) clamp(1rem, 2vw, 1.5rem);
-    border-radius: 6px;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 22px;
+    padding: 0 0.5rem;
+    border: 1px solid rgb(255 173 92 / 65%);
+    border-radius: 4px;
+    background: #35242b;
+    color: #ffad5c;
     font-weight: 700;
-    font-size: clamp(0.8rem, 1.3vw, 0.95rem);
+    font-size: 0.65rem;
+    line-height: 1;
     text-decoration: none;
-    border: none;
     cursor: pointer;
-    transition: transform 0.15s ease, opacity 0.2s ease, background-color 0.2s ease;
+    transition: transform 0.15s ease, opacity 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     box-sizing: border-box;
   }
 
   .btn:hover {
+    background: #462f38;
+    border-color: rgb(255 173 92 / 90%);
+    box-shadow: 0 0 8px rgb(255 173 92 / 25%);
     transform: scale(1.03);
   }
 
@@ -179,29 +187,23 @@
     transform: scale(0.97);
   }
 
-  .btn.primary {
-    background-color: #ffffff;
-    color: #000000;
-  }
-
-  .btn.primary:hover {
-    background-color: #f1f5f9;
-  }
-
+  .btn.primary,
   .btn.secondary {
-    background-color: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgb(255 173 92 / 65%);
+    background: #35242b;
+    color: #ffad5c;
   }
 
+  .btn.primary:hover,
   .btn.secondary:hover {
-    background-color: rgba(255, 255, 255, 0.3);
+    background: #462f38;
+    border-color: rgb(255 173 92 / 90%);
+    box-shadow: 0 0 8px rgb(255 173 92 / 25%);
   }
 
   .icon {
-    width: 1.2em;
-    height: 1.2em;
+    width: 0.85rem;
+    height: 0.85rem;
   }
 
   /* Overlay / Modale */
@@ -245,14 +247,14 @@
     }
 
     .actions {
-      flex-direction: column;
-      align-items: stretch;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 0.5rem;
     }
 
     .btn {
-      width: 100%;
-      justify-content: center;
+      width: auto;
     }
   }
 </style>
