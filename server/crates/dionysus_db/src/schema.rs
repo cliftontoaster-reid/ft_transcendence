@@ -202,6 +202,8 @@ diesel::table! {
     email -> Nullable<Varchar>,
     #[max_length = 2048]
     avatar_url -> Nullable<Varchar>,
+    #[max_length = 2048]
+    banner_url -> Nullable<Varchar>,
     created_at -> Timestamptz,
     updated_at -> Timestamptz,
     disabled -> Bool,
