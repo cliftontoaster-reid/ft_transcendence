@@ -33,7 +33,7 @@
 	// Importation librarie for icons
 	import { Home, Movie, LiveTv, Person, Settings } from '@material-symbols-svg/svelte/rounded';
 
-	let { children } = $props();
+	let { children, data } = $props();
 	const searchQuery: SearchQueryState = $state({ value: '' });
 	setContext(SEARCH_QUERY_CONTEXT, searchQuery);
 
