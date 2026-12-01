@@ -25,6 +25,7 @@
   import Chat from '$lib/components/chat/Chat.svelte';
   import Overview from '$lib/components/Overview.svelte';
   import RecommendationRow from '$lib/components/RecommendationRow.svelte';
+  import { defaultFilm } from '$lib/film';
   import type { PageData } from './$types';
   import { colors } from '$lib/colors';
   import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';

@@ -115,6 +115,7 @@ pub struct User {
   pub display_name: String,
   pub email: Option<String>,
   pub avatar_url: Option<String>,
+  pub banner_url: Option<String>,
   pub created_at: DateTime<Utc>,
   pub updated_at: DateTime<Utc>,
   pub disabled: bool,
@@ -140,6 +141,7 @@ pub struct UserProfileChanges<'a> {
   pub display_name: Option<&'a str>,
   pub bio: Option<&'a str>,
   pub avatar_url: Option<&'a str>,
+  pub banner_url: Option<&'a str>,
   pub age_bracket: Option<i32>,
 }
 
