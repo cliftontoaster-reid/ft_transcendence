@@ -1,25 +1,31 @@
 <script lang="ts">
-	let { searchQuery = $bindable('') }: { searchQuery: string } = $props();
+  import * as m from '$lib/paraglide/messages.js';
+
+  let { searchQuery = $bindable('') }: { searchQuery: string } = $props();
 </script>
 
 <div class="search-container">
-	<div class="search-field">
-		<input type="text" placeholder="Search colors or summaries..." bind:value={searchQuery} />
-		<svg
-			class="search-icon"
-			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			aria-hidden="true"
-		>
-			<circle cx="11" cy="11" r="7"></circle>
-			<path d="m20 20-4-4"></path>
-		</svg>
-	</div>
+  <div class="search-field">
+    <input
+      type="text"
+      placeholder={m.search_placeholder()}
+      bind:value={searchQuery}
+    />
+    <svg
+      class="search-icon"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="m20 20-4-4"></path>
+    </svg>
+  </div>
 </div>
 
 <style>
