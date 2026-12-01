@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/target
+**/.svelte-kit
+**/build
+**/test-results
+example/data
+svelte/uploads
+.env
+**/.env
+**/.env.*
+!**/.env.example

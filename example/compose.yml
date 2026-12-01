@@ -30,7 +30,6 @@ services:
     image: redis:8-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     volumes:
       - ./data/redis:/data
     healthcheck:
@@ -71,6 +70,8 @@ services:
       context: ..
       dockerfile: user.Dockerfile
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:50052:50052"
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       USER_LISTEN_ADDR: 0.0.0.0:50052
@@ -91,6 +92,10 @@ services:
       PUBLIC_API_URL: http://oidc:8000
       PUBLIC_AUTH_CALLBACK_URL: http://localhost:8000/auth/callback
       USER_SERVICE_URL: http://user:50052
+      AVATAR_UPLOAD_DIR: /app/uploads
+      BODY_SIZE_LIMIT: 12M
+    volumes:
+      - ../svelte/uploads:/app/uploads
     ports:
       - "3000:3000"
     depends_on:

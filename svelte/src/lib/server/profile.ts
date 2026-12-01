@@ -9,6 +9,7 @@ export function toProfile(user: User): Profile {
 		displayName: user.displayName,
 		bio: user.bio,
 		avatarUrl: user.avatarUrl,
+		bannerUrl: user.bannerUrl,
 		age: user.age ?? AgeBracket.UNSPECIFIED
 	};
 }
