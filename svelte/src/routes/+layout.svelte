@@ -32,12 +32,14 @@
 
 	// Importation librarie for icons
 	import { Home, Movie, LiveTv, Person, Settings } from '@material-symbols-svg/svelte/rounded';
+	import { Menu, Close } from '@material-symbols-svg/svelte/rounded';
 
 	let { children, data } = $props();
 	const searchQuery: SearchQueryState = $state({ value: '' });
 	setContext(SEARCH_QUERY_CONTEXT, searchQuery);
 
 	let menuOpen = $state(false);
+	let mobileMenuOpen = $state(false);
 	let menuRef: HTMLDivElement | undefined = $state();
 	let activeLocale = $state(getLocale());
 
@@ -57,10 +59,16 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && menuOpen) {
-			menuOpen = false;
+	if (e.key === 'Escape') {
+		menuOpen = false;
+		mobileMenuOpen = false;
 		}
 	}
+
+	function closeMobileMenu() {
+	mobileMenuOpen = false;
+	}
+
 </script>
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
@@ -69,52 +77,144 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
+
 <!-- Navbar -->
 <header class="site-header">
-	<nav class="nav-container">
-		<a href={resolve(localizeHref('/') as Pathname)} class="logo" data-sveltekit-reload>Dyonisus</a>
+	<nav class="nav-container" aria-label="Navigation principale">
+		<a
+			href={resolve(localizeHref('/') as Pathname)}
+			class="logo"
+			data-sveltekit-reload
+			onclick={closeMobileMenu}
+		>
+			Dyonisus
+		</a>
+
 		<div class="nav-search">
 			<SearchBar bind:searchQuery={searchQuery.value} />
 		</div>
-	<div class="nav-links">
-		<a href={resolve(localizeHref('/') as Pathname)} class="nav-item" data-sveltekit-reload title={m.nav_home({}, { locale: activeLocale })}>
-			<Home class="icon" />
-		</a>
-		<a href={resolve(localizeHref('/movies') as Pathname)} class="nav-item" title={m.nav_movies({}, { locale: activeLocale })}>
-			<Movie class="icon" />
-		</a>
-		<a href={resolve(localizeHref('/watch_room') as Pathname)} class="nav-item" title={m.nav_watch_room({}, { locale: activeLocale })}>
-			<LiveTv class="icon" />
-		</a>
-		<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
-			<Person class="icon" />
-		</a>
-		<div class="settings-menu" bind:this={menuRef}>
-			<button
-				type="button"
-				class="nav-item settings-btn"
-				title={m.nav_settings({}, { locale: activeLocale })}
-				aria-label={m.nav_settings({}, { locale: activeLocale })}
-				aria-expanded={menuOpen}
-				aria-haspopup="menu"
-				onclick={() => (menuOpen = !menuOpen)}
-			>
-				<Settings class="icon" />
-			</button>
 
-			{#if menuOpen}
-				<div class="settings-dropdown" role="menu" aria-label={m.nav_language({}, { locale: activeLocale })}>
-					<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
+		<!-- Navigation desktop -->
+		<div class="nav-links desktop-nav">
+			<a href={resolve(localizeHref('/') as Pathname)} class="nav-item" data-sveltekit-reload title={m.nav_home({}, { locale: activeLocale })}>
+				<Home class="icon" />
+			</a>
+			<a href={resolve(localizeHref('/movies') as Pathname)} class="nav-item" title={m.nav_movies({}, { locale: activeLocale })}>
+				<Movie class="icon" />
+			</a>
+			<a href={resolve(localizeHref('/watch_room') as Pathname)} class="nav-item" title={m.nav_watch_room({}, { locale: activeLocale })}>
+				<LiveTv class="icon" />
+			</a>
+			<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
+				<Person class="icon" />
+			</a>
+			<div class="settings-menu" bind:this={menuRef}>
+				<button
+					type="button"
+					class="nav-item settings-btn"
+					title={m.nav_settings({}, { locale: activeLocale })}
+					aria-label={m.nav_settings({}, { locale: activeLocale })}
+					aria-expanded={menuOpen}
+					aria-haspopup="menu"
+					onclick={() => (menuOpen = !menuOpen)}
+				>
+					<Settings class="icon" />
+				</button>
+
+				{#if menuOpen}
+					<div class="settings-dropdown" role="menu" aria-label={m.nav_language({}, { locale: activeLocale })}>
+						<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
+						{#each locales as locale (locale)}
+							<a
+								href={resolve(localizeHref(page.url.pathname, { locale }) as Pathname)}
+								role="menuitem"
+								class="dropdown-item"
+								onclick={(event) => {
+									event.preventDefault();
+									activeLocale = locale;
+									setLocale(locale, { reload: false });
+									menuOpen = false;
+									goto(resolve(localizeHref(page.url.pathname, { locale }) as Pathname));
+								}}
+							>
+								{locale}
+							</a>
+						{/each}
+					</div>
+				{/if}
+			</div>
+			<a href={resolve(localizeHref('/login') as Pathname)} class="login-link">
+				{m.nav_login({}, { locale: activeLocale })}
+			</a>
+		</div>
+
+		<!-- Bouton menu burger (mobile) -->
+		<button
+			type="button"
+			class="mobile-menu-btn"
+			aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+			aria-expanded={mobileMenuOpen}
+			aria-controls="mobile-nav-drawer"
+			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+		>
+			{#if mobileMenuOpen}
+				<Close class="icon" />
+			{:else}
+				<Menu class="icon" />
+			{/if}
+		</button>
+	</nav>
+
+	<!-- Panneau de navigation mobile -->
+	{#if mobileMenuOpen}
+		<div id="mobile-nav-drawer" class="mobile-drawer">
+			<a
+				href={resolve(localizeHref('/') as Pathname)}
+				class="mobile-link"
+				data-sveltekit-reload
+				onclick={closeMobileMenu}
+			>
+				<Home class="icon" />
+				<span>{m.nav_home({}, { locale: activeLocale })}</span>
+			</a>
+			<a
+				href={resolve(localizeHref('/movies') as Pathname)}
+				class="mobile-link"
+				onclick={closeMobileMenu}
+			>
+				<Movie class="icon" />
+				<span>{m.nav_movies({}, { locale: activeLocale })}</span>
+			</a>
+			<a
+				href={resolve(localizeHref('/watch_room') as Pathname)}
+				class="mobile-link"
+				onclick={closeMobileMenu}
+			>
+				<LiveTv class="icon" />
+				<span>{m.nav_watch_room({}, { locale: activeLocale })}</span>
+			</a>
+			<a
+				href={resolve(localizeHref('/profile') as Pathname)}
+				class="mobile-link"
+				onclick={closeMobileMenu}
+			>
+				<Person class="icon" />
+				<span>{m.nav_profile({}, { locale: activeLocale })}</span>
+			</a>
+
+			<div class="mobile-lang-section">
+				<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
+				<div class="mobile-lang-list">
 					{#each locales as locale (locale)}
 						<a
 							href={resolve(localizeHref(page.url.pathname, { locale }) as Pathname)}
-							role="menuitem"
-							class="dropdown-item"
+							class="mobile-lang-btn"
+							class:active={activeLocale === locale}
 							onclick={(event) => {
 								event.preventDefault();
 								activeLocale = locale;
 								setLocale(locale, { reload: false });
-								menuOpen = false;
+								mobileMenuOpen = false;
 								goto(resolve(localizeHref(page.url.pathname, { locale }) as Pathname));
 							}}
 						>
@@ -122,11 +222,17 @@
 						</a>
 					{/each}
 				</div>
-			{/if}
+			</div>
+
+			<a
+				href={resolve(localizeHref('/login') as Pathname)}
+				class="mobile-login-btn"
+				onclick={closeMobileMenu}
+			>
+				{m.nav_login({}, { locale: activeLocale })}
+			</a>
 		</div>
-		<a href={resolve(localizeHref('/login') as Pathname)} class="login-link">{m.nav_login({}, { locale: activeLocale })}</a>
-	</div>
-	</nav>
+	{/if}
 </header>
 
 <main class="site-main">
@@ -152,7 +258,7 @@
 		left: 0;
 		width: 100%;
 		z-index: 1000;
-		background: linear-gradient(to bottom, rgba(0, 0, 0, 0.8));
+		background: linear-gradient(to bottom, rgba(0, 0, 0, 0.85));
 		padding: 1.2rem 2rem;
 		box-sizing: border-box;
 	}
@@ -195,6 +301,7 @@
 
 	.nav-search {
 		flex: 1;
+		min-width: 0;
 		max-width: 400px;
 		margin: 0 auto;
 	}
@@ -206,6 +313,7 @@
 
 	.logo {
 		display: inline-block;
+		flex-shrink: 0;
 		font-weight: 800;
 		font-size: 1.5rem;
 		letter-spacing: 0.03em;
@@ -229,6 +337,7 @@
 		display: flex;
 		gap: 1.5rem;
 		align-items: center;
+		flex-shrink: 0;
 	}
 
 	.nav-links a {
@@ -257,15 +366,14 @@
 		border: 1px solid rgb(255 173 92 / 50%);
 		border-radius: 999px;
 		font-weight: 700;
+		white-space: nowrap;
 	}
 
-	/* setting icons */
 	:global(.icon) {
 		width: 26px;
 		height: 26px;
 		fill: currentColor;
 	}
-
 
 	.settings-menu {
 		position: relative;
@@ -327,6 +435,12 @@
 		background: rgb(255 122 26 / 14%);
 	}
 
+	/* Caché sur desktop */
+	.mobile-menu-btn,
+	.mobile-drawer {
+		display: none;
+	}
+
 	.site-main {
 		min-height: 100vh;
 		max-width: 1600px;
@@ -345,20 +459,124 @@
 		box-sizing: border-box;
 	}
 
-	@media (max-width: 640px) {
+	@media (max-width: 768px) {
+		.site-header {
+			padding: 0.75rem 1rem;
+		}
+
 		.nav-container {
 			flex-wrap: wrap;
-			gap: 0.75rem;
+			justify-content: space-between;
+			gap: 0.65rem;
+		}
+
+		.desktop-nav {
+			display: none;
+		}
+
+		.mobile-menu-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			padding: 0.4rem;
+			background: transparent;
+			border: 1px solid rgb(255 173 92 / 35%);
+			border-radius: 0.5rem;
+			color: #ffad5c;
+			cursor: pointer;
+		}
+
+		.mobile-menu-btn:hover,
+		.mobile-menu-btn:focus-visible {
+			color: #ff7a1a;
+			border-color: #ff7a1a;
 		}
 
 		.nav-search {
-			order: 1;
+			order: 2;
 			flex-basis: 100%;
 			max-width: none;
 		}
 
-		.nav-links {
-			gap: 0.5rem;
+		.mobile-drawer {
+			display: flex;
+			flex-direction: column;
+			gap: 0.35rem;
+			max-width: 1400px;
+			margin: 0.75rem auto 0;
+			padding: 0.75rem;
+			border-radius: 0.75rem;
+			background: #141416;
+			border: 1px solid rgb(255 173 92 / 30%);
+			box-shadow: 0 14px 32px rgb(0 0 0 / 75%);
+		}
+
+		.mobile-link {
+			display: flex;
+			align-items: center;
+			gap: 0.75rem;
+			padding: 0.65rem 0.75rem;
+			border-radius: 0.5rem;
+			color: #ffad5c;
+			text-decoration: none;
+			font-weight: 600;
+		}
+
+		.mobile-link :global(.icon) {
+			width: 22px;
+			height: 22px;
+		}
+
+		.mobile-link:hover,
+		.mobile-link:focus-visible {
+			background: rgb(255 122 26 / 14%);
+			color: #ff7a1a;
+		}
+
+		.mobile-lang-section {
+			margin-top: 0.35rem;
+			padding-top: 0.6rem;
+			border-top: 1px solid rgb(255 255 255 / 10%);
+		}
+
+		.mobile-lang-list {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.4rem;
+			padding: 0.25rem 0.6rem 0.4rem;
+		}
+
+		.mobile-lang-btn {
+			padding: 0.35rem 0.7rem;
+			border-radius: 0.45rem;
+			border: 1px solid rgb(255 173 92 / 35%);
+			color: #ffad5c;
+			text-decoration: none;
+			font-size: 0.85rem;
+			font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		}
+
+		.mobile-lang-btn.active {
+			background: rgb(255 122 26 / 22%);
+			border-color: #ff7a1a;
+			color: #ffffff;
+		}
+
+		.mobile-login-btn {
+			margin-top: 0.35rem;
+			text-align: center;
+			padding: 0.65rem 1rem;
+			border-radius: 999px;
+			border: 1px solid rgb(255 173 92 / 55%);
+			color: #ffad5c;
+			text-decoration: none;
+			font-weight: 700;
+		}
+
+		.mobile-login-btn:hover,
+		.mobile-login-btn:focus-visible {
+			background: rgb(255 122 26 / 16%);
+			color: #ff7a1a;
 		}
 	}
 </style>
