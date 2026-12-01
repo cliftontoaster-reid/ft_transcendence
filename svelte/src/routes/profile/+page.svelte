@@ -71,17 +71,9 @@
 
 <ProfileCard {profile}>
     {#snippet actions()}
-<<<<<<< HEAD
         <button class="primary" type="button" onclick={toggleEditing}>
             {editing ? m.profile_edit_cancel() : m.profile_edit_start()}
         </button>
-=======
-        {#if !data.setupUsername}
-            <button class="primary" type="button" onclick={toggleEditing}>
-                {editing ? 'Cancel' : 'Edit'}
-            </button>
-        {/if}
->>>>>>> origin/main
     {/snippet}
 
     {#if editing}
