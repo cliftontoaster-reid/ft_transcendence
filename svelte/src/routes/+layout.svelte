@@ -21,19 +21,49 @@
 	import type { Pathname } from '$app/types';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import SearchBar from '$lib/SearchBar.svelte';
 	import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';
-	import { locales, localizeHref } from '$lib/paraglide/runtime';
+	import { locales, localizeHref, setLocale, toLocale, getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import './layout.scss';
 	import favicon from '$lib/assets/favicon.svg';
+	import '@fontsource/hanken-grotesk/600.css';
 
 	// Importation librarie for icons
-	import { Home, Movie, Person } from '@material-symbols-svg/svelte/rounded';
+	import { Home, Movie, LiveTv, Person, Settings } from '@material-symbols-svg/svelte/rounded';
 
 	let { children, data } = $props();
 	const searchQuery: SearchQueryState = $state({ value: '' });
 	setContext(SEARCH_QUERY_CONTEXT, searchQuery);
+
+	let menuOpen = $state(false);
+	let menuRef: HTMLDivElement | undefined = $state();
+	let activeLocale = $state(getLocale());
+
+	function localeFromPathname(pathname: string) {
+		const firstSegment = pathname.split('/').filter(Boolean)[0];
+		return toLocale(firstSegment) ?? getLocale();
+	}
+
+	$effect(() => {
+		activeLocale = localeFromPathname(page.url.pathname);
+	});
+
+	function handleWindowClick(e: MouseEvent) {
+		if (menuOpen && menuRef && !menuRef.contains(e.target as Node)) {
+			menuOpen = false;
+		}
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && menuOpen) {
+			menuOpen = false;
+		}
+	}
 </script>
+
+<svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
@@ -42,38 +72,71 @@
 <!-- Navbar -->
 <header class="site-header">
 	<nav class="nav-container">
-		<a href="/" class="logo" data-sveltekit-reload>Dyonisus</a>
+		<a href={resolve(localizeHref('/') as Pathname)} class="logo" data-sveltekit-reload>Dyonisus</a>
 		<div class="nav-search">
 			<SearchBar bind:searchQuery={searchQuery.value} />
 		</div>
-		<div class="nav-links">
-			<a href="/" class="nav-item" data-sveltekit-reload title="Home">
-				<Home class="icon" />
-			</a>
-			<a href="/movies" class="nav-item" title="Movies">
-				<Movie class="icon" />
-			</a>
-			{#if data.isLoggedIn}
-				<a href="/profile" class="nav-item" title={data.user?.displayName ?? 'Profile'}>
-					{#if data.user?.avatarUrl}
-						<img src={data.user.avatarUrl} alt="" class="avatar" />
-					{:else}
-						<Person class="icon" />
-					{/if}
-				</a>
-			{:else}
-				<a href="/login" class="login-link">Connexion</a>
+	<div class="nav-links">
+		<a href={resolve(localizeHref('/') as Pathname)} class="nav-item" data-sveltekit-reload title={m.nav_home({}, { locale: activeLocale })}>
+			<Home class="icon" />
+		</a>
+		<a href={resolve(localizeHref('/movies') as Pathname)} class="nav-item" title={m.nav_movies({}, { locale: activeLocale })}>
+			<Movie class="icon" />
+		</a>
+		<a href={resolve(localizeHref('/watch_room') as Pathname)} class="nav-item" title={m.nav_watch_room({}, { locale: activeLocale })}>
+			<LiveTv class="icon" />
+		</a>
+		<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
+			<Person class="icon" />
+		</a>
+		<div class="settings-menu" bind:this={menuRef}>
+			<button
+				type="button"
+				class="nav-item settings-btn"
+				title={m.nav_settings({}, { locale: activeLocale })}
+				aria-label={m.nav_settings({}, { locale: activeLocale })}
+				aria-expanded={menuOpen}
+				aria-haspopup="menu"
+				onclick={() => (menuOpen = !menuOpen)}
+			>
+				<Settings class="icon" />
+			</button>
+
+			{#if menuOpen}
+				<div class="settings-dropdown" role="menu" aria-label={m.nav_language({}, { locale: activeLocale })}>
+					<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
+					{#each locales as locale (locale)}
+						<a
+							href={resolve(localizeHref(page.url.pathname, { locale }) as Pathname)}
+							role="menuitem"
+							class="dropdown-item"
+							onclick={(event) => {
+								event.preventDefault();
+								activeLocale = locale;
+								setLocale(locale, { reload: false });
+								menuOpen = false;
+								goto(resolve(localizeHref(page.url.pathname, { locale }) as Pathname));
+							}}
+						>
+							{locale}
+						</a>
+					{/each}
+				</div>
 			{/if}
 		</div>
+		<a href={resolve(localizeHref('/login') as Pathname)} class="login-link">{m.nav_login({}, { locale: activeLocale })}</a>
+	</div>
 	</nav>
 </header>
 
 <main class="site-main">
-	{@render children()}
+	{#key activeLocale}
+		{@render children()}
+	{/key}
 </main>
 
 <footer class="site-footer">
-	<p>© 2026 - All rights reserved.</p>
+	<p>{m.footer_rights({}, { locale: activeLocale })}</p>
 </footer>
 
 <div style="display:none">
@@ -203,12 +266,65 @@
 		fill: currentColor;
 	}
 
-	.avatar {
-		width: 32px;
-		height: 32px;
-		border: 1px solid rgb(255 173 92 / 50%);
-		border-radius: 50%;
-		object-fit: cover;
+
+	.settings-menu {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.settings-btn {
+		background: transparent;
+		border: none;
+		color: #ffad5c;
+		cursor: pointer;
+		transition:
+			color 0.2s,
+			filter 0.2s;
+	}
+
+	.settings-btn:hover,
+	.settings-btn:focus-visible {
+		color: #ff7a1a;
+		filter: drop-shadow(0 0 5px rgb(255 173 92 / 75%)) drop-shadow(0 0 14px rgb(255 122 26 / 55%));
+	}
+
+	.settings-dropdown {
+		position: absolute;
+		top: calc(100% + 0.5rem);
+		right: 0;
+		min-width: 150px;
+		padding: 0.4rem;
+		border-radius: 0.6rem;
+		background: #141416;
+		border: 1px solid rgb(255 173 92 / 35%);
+		box-shadow: 0 10px 28px rgb(0 0 0 / 65%);
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		z-index: 1100;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	}
+
+	.dropdown-title {
+		padding: 0.25rem 0.6rem;
+		font-size: 0.72rem;
+		letter-spacing: 0.06em;
+		color: #a1a1aa;
+		font-family: 'Hanken Grotesk', sans-serif;
+	}
+
+	.dropdown-item {
+		padding: 0.45rem 0.6rem;
+		border-radius: 0.4rem;
+		font-size: 0.9rem;
+		color: #ffad5c;
+		font-family: 'Hanken Grotesk', sans-serif;
+	}
+
+	.dropdown-item:hover,
+	.dropdown-item:focus-visible {
+		background: rgb(255 122 26 / 14%);
 	}
 
 	.site-main {
