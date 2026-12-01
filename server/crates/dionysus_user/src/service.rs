@@ -84,12 +84,13 @@ impl UserServiceImpl {
       display_name: user.display_name,
       bio: user.bio.unwrap_or_default(),
       avatar_url: user.avatar_url.unwrap_or_default(),
+      banner_url: user.banner_url.unwrap_or_default(),
       age: user.age_bracket,
     }
   }
 
   fn require_username(username: &str) -> Result<(), Status> {
-    validate_profile(Some(username), None, None, None, None).map_err(Status::invalid_argument)
+    validate_profile(Some(username), None, None, None, None, None).map_err(Status::invalid_argument)
   }
 
   fn age_value(age: Option<i32>) -> Result<Option<i32>, Status> {
@@ -115,6 +116,7 @@ impl UserService for UserServiceImpl {
       Some(&request.display_name),
       Some(&request.bio),
       Some(&request.avatar_url),
+      None,
       age,
     )
     .map_err(Status::invalid_argument)?;
@@ -241,6 +243,7 @@ impl UserService for UserServiceImpl {
       request.display_name.as_deref(),
       request.bio.as_deref(),
       request.avatar_url.as_deref(),
+      request.banner_url.as_deref(),
       age,
     )
     .map_err(Status::invalid_argument)?;
@@ -249,6 +252,7 @@ impl UserService for UserServiceImpl {
       display_name: request.display_name.as_deref(),
       bio: request.bio.as_deref(),
       avatar_url: request.avatar_url.as_deref(),
+      banner_url: request.banner_url.as_deref(),
       age_bracket: age,
     };
     let mut connection = self
