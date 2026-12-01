@@ -80,6 +80,20 @@ services:
     networks:
       - dionysus
 
+  recommendation:
+    build:
+      context: ..
+      dockerfile: recommendation.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      RECOMMENDATION_LISTEN_ADDR: 0.0.0.0:50053
+    depends_on:
+      oidc:
+        condition: service_healthy
+    networks:
+      - dionysus
+
   web:
     build:
       context: ..
@@ -91,11 +105,16 @@ services:
       PUBLIC_API_URL: http://oidc:8000
       PUBLIC_AUTH_CALLBACK_URL: http://localhost:8000/auth/callback
       USER_SERVICE_URL: http://user:50052
+      RECOMMENDATION_SERVICE_URL: http://recommendation:50053
     ports:
       - "3000:3000"
     depends_on:
-      - oidc
-      - user
+      oidc:
+        condition: service_started
+      user:
+        condition: service_started
+      recommendation:
+        condition: service_healthy
     networks:
       - dionysus
 
