@@ -29,29 +29,30 @@
   import { colors } from '$lib/colors';
   import { defaultFilm } from '$lib/film';
   import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';
+  import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/home.scss';
 
   let { data }: { data: PageData } = $props();
 
   const carouselCategories = [
     {
-      title: 'Warm colors',
+      title: m.home_category_warm_colors(),
       slugs: ['red', 'orange', 'yellow', 'crimson', 'coral', 'peach', 'gold', 'amber'],
     },
     {
-      title: 'Cool colors',
+      title: m.home_category_cool_colors(),
       slugs: ['blue', 'cyan', 'teal', 'sky-blue', 'turquoise', 'navy', 'indigo'],
     },
     {
-      title: 'Green shades',
+      title: m.home_category_green_shades(),
       slugs: ['green', 'lime', 'olive', 'mint', 'emerald', 'forest-green'],
     },
     {
-      title: 'Neutral colors',
+      title: m.home_category_neutral_colors(),
       slugs: ['slate-gray', 'stone-gray', 'brown', 'white', 'black', 'beige', 'cream', 'silver'],
     },
     {
-      title: 'Purple and pink',
+      title: m.home_category_purple_pink(),
       slugs: ['purple', 'pink', 'violet', 'lavender', 'magenta'],
     },
   ].map((category) => ({
@@ -84,17 +85,19 @@
 <svelte:window bind:innerWidth />
 
 <div class="home-layout">
-	{#if !isSearching}
-		<div class="overview-chat-container">
-			<div class="home-content">
-				<section class="overview-section">
-					<Overview
-						title={featuredFilm.title}
-						imageUrl={featuredFilm.poster}
-						playHref={`/watch_room?film=${featuredFilm.slug}`}
-					/>
-				</section>
-			</div>
+  {#if !isSearching}
+    <div class="overview-chat-container">
+      <div class="home-content">
+        <section class="overview-section">
+          <Overview
+            title={m.home_overview_title()}
+            imageUrl="/overview.svg"
+            playHref="/watch_room"
+            onPrimaryClick={() => {}}
+            onSecondaryClick={() => {}}
+          />
+        </section>
+      </div>
 
       <aside class="chat-sidebar">
         <Chat
@@ -124,27 +127,27 @@
     {/if}
   {/if}
 
-	<section class="browse-section" aria-label="Browse colors">
-		{#if isSearching}
-			<div
-				class="grid-container"
-				style={`grid-template-columns: repeat(${particlesToShow}, minmax(0, 1fr));`}
-			>
-				{#each filteredColors as color (color.slug)}
-					<Color {...color} />
-				{/each}
-			</div>
-		{:else}
-			{#each carouselCategories as category (category.title)}
-				<CarouselRow
-					title={category.title}
-					items={category.items}
-					{particlesToShow}
-					{particlesToScroll}
-				/>
-			{/each}
-		{/if}
-	</section>
+  <section class="browse-section" aria-label={m.home_browse_colors_label()}>
+    {#if isSearching}
+      <div
+        class="grid-container"
+        style={`grid-template-columns: repeat(${particlesToShow}, minmax(0, 1fr));`}
+      >
+        {#each filteredColors as color (color.slug)}
+          <Color {...color} />
+        {/each}
+      </div>
+    {:else}
+      {#each carouselCategories as category (category.title)}
+        <CarouselRow
+          title={category.title}
+          items={category.items}
+          {particlesToShow}
+          {particlesToScroll}
+        />
+      {/each}
+    {/if}
+  </section>
 </div>
 
 <style>
