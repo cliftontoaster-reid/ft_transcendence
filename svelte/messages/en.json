@@ -113,5 +113,9 @@
 	"overview_default_title": "Movie Title",
 	"overview_default_description": "Movie description",
 	"overview_default_primary_action": "Play",
-	"overview_default_secondary_action": "More info"
+	"overview_default_secondary_action": "More info",
+	"contacts_action_remove": "Remove contact",
+	"contacts_action_confirm_remove": "Confirm removal",
+	"contacts_removed_notice": "{name} has been removed from contacts."
+
 }
