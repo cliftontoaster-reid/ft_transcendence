@@ -28,7 +28,6 @@
   import { defaultFilm } from '$lib/film';
   import type { PageData } from './$types';
   import { colors } from '$lib/colors';
-  import { defaultFilm } from '$lib/film';
   import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';
   import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/home.scss';
