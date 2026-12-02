@@ -102,6 +102,7 @@
       <aside class="chat-sidebar">
         <Chat
           variant="home"
+          idPrefix="home-chat"
           {directMessageContact}
           onBackToGlobalChat={() => (directMessageContact = null)}
           onDirectMessage={(contact) => (directMessageContact = contact)}

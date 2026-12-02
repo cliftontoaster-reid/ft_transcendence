@@ -108,6 +108,13 @@
 		}
 	}
 
+	@media (max-width: 767px) {
+		.overview-section .overview-container {
+			aspect-ratio: auto;
+			min-height: 360px;
+		}
+	}
+
 	.chat-container {
 		background: rgb(24 24 27 / 75%);
 		border: 1px solid #27272a;

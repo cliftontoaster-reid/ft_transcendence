@@ -8,11 +8,13 @@
   }
 
   let {
+    idPrefix,
     onDirectMessage,
     onRemoveContact,
     embedded = false,
     knownUsers = []
   }: {
+    idPrefix: string;
     onDirectMessage?: (userId: string) => void;
     onRemoveContact?: (userId: string) => void;
     embedded?: boolean;
@@ -168,7 +170,12 @@
       <div class="contact-toolbar">
         <label class="contact-filter-label">
           <span class="visually-hidden">{m.contacts_filter_label()}</span>
-          <select bind:value={contactFilter} aria-label={m.contacts_filter_label()}>
+          <select
+            id={`${idPrefix}-contacts-filter`}
+            name={`${idPrefix}-contacts-filter`}
+            bind:value={contactFilter}
+            aria-label={m.contacts_filter_label()}
+          >
             <option value="all">{m.contacts_filter_all()}</option>
             <option value="online">{m.contacts_filter_online()}</option>
             <option value="chats">{m.contacts_filter_in_chats()}</option>
@@ -193,7 +200,8 @@
       <form class="add-contact-form" onsubmit={addContact}>
         <label class="visually-hidden" for="new-contact-name">{m.contacts_contact_name_label()}</label>
         <input
-          id="new-contact-name"
+          id={`${idPrefix}-new-contact-name`}
+          name={`${idPrefix}-new-contact-name`}
           bind:value={newContactName}
           placeholder={m.contacts_contact_name_placeholder()}
           autocomplete="off"
@@ -580,19 +588,44 @@
     }
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 767px) {
     .contacts-panel {
-      padding: 0.75rem 1rem;
+      padding: 0.75rem 1rem 1.25rem;
+    }
+
+    .contacts-heading {
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .contact-toolbar > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .add-contact-button {
+      height: 34px;
+      padding: 0 0.5rem;
+      font-size: 0.75rem;
+    }
+
+    .contact-filter-label select {
+      height: 34px;
+      font-size: 0.75rem;
     }
 
     .contact-list {
-      display: grid;
-      gap: 1rem;
+      display: flex;
+      gap: 0.75rem;
       overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 0.25rem;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
     }
 
     .contact-item {
-      flex: 0 0 auto;
+      flex: 0 0 min(180px, 42vw);
     }
 
     .contacts-sidebar.embedded {

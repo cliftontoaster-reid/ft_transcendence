@@ -6,6 +6,7 @@
 		inputMessage = $bindable(''),
 		isEmojiPickerOpen = $bindable(false),
 		emojiSearchQuery = $bindable(''),
+		idPrefix,
 		isConnected,
 		isDirectMessage,
 		channelName,
@@ -17,6 +18,7 @@
 		inputMessage?: string;
 		isEmojiPickerOpen?: boolean;
 		emojiSearchQuery?: string;
+		idPrefix: string;
 		isConnected: boolean;
 		isDirectMessage: boolean;
 		channelName: string;
@@ -46,12 +48,15 @@
 		<EmojiPicker
 			open={isEmojiPickerOpen}
 			anchor={emojiToggleElement}
+			pickerId={`${idPrefix}-emoji-picker`}
 			bind:query={emojiSearchQuery}
 			onSelect={onEmojiSelect}
 			onClose={onCloseEmojiPicker}
 		/>
 	</div>
 	<input
+		id={`${idPrefix}-message-input`}
+		name={`${idPrefix}-message`}
 		type="text"
 		bind:value={inputMessage}
 		placeholder={isDirectMessage
@@ -67,7 +72,7 @@
 		aria-label={m.chat_open_emojis_label()}
 		title={m.chat_open_emojis_title()}
 		aria-expanded={isEmojiPickerOpen}
-		aria-controls={isEmojiPickerOpen ? 'chat-emoji-picker' : undefined}
+		aria-controls={isEmojiPickerOpen ? `${idPrefix}-emoji-picker` : undefined}
 		onclick={onToggleEmojiPicker}
 	>
 		☺

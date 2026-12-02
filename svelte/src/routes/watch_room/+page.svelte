@@ -11,7 +11,7 @@
 
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
-  let chatOverlay: HTMLDivElement;
+  let chatOverlay = $state<HTMLDivElement>();
   let isFullscreen = $state(false);
   let showOverlayChat = $state(false);
 
@@ -162,7 +162,7 @@
                   {/if}
                 </div>
               {/if}
-              <Chat variant="watch-room" />
+              <Chat variant="watch-room" idPrefix="watch-room-overlay" />
               {#if isVoiceCallActive}
                 <button
                   class="speaker-lock-btn"
@@ -214,7 +214,7 @@
             {/if}
           </div>
         {/if}
-        <Chat variant="watch-room" />
+        <Chat variant="watch-room" idPrefix="watch-room-sidebar" />
         {#if isVoiceCallActive}
           <button
             class="speaker-lock-btn"

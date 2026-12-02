@@ -24,11 +24,13 @@
 	// et elles déclenchent une mise à jour du DOM si elles sont utilisées dans le template du composant.
 	let {
 		variant = 'home', // la variable est une string qui peut être soit 'home' soit 'watch-room', et elle détermine le style et le comportement du chat.
+		idPrefix,
 		directMessageContact = null, // la variable est une string ou null, et elle représente le contact avec lequel l'utilisateur a ouvert une conversation directe, pour les messages en privé.
 		onBackToGlobalChat,
 		onDirectMessage
 	}: {
 		variant?: 'home' | 'watch-room';
+		idPrefix: string;
 		directMessageContact?: string | null;
 		onBackToGlobalChat?: () => void;
 		onDirectMessage?: (contact: string) => void;
@@ -171,6 +173,7 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
 
 		<MessageList
 			{messages}
+			{idPrefix}
 			currentUserId={myUserId}
 			isDirectMessage={isDM}
 			channelName={currentChannelName}
@@ -182,6 +185,7 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
 			bind:inputMessage
 			bind:isEmojiPickerOpen
 			bind:emojiSearchQuery
+			{idPrefix}
 			{isConnected}
 			isDirectMessage={isDM}
 			channelName={currentChannelName}
@@ -192,7 +196,12 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
 		/>
 	</section>
 
-	<ContactsSidebar embedded {knownUsers} onDirectMessage={handleDirectMessage} />
+	<ContactsSidebar
+		idPrefix={`${idPrefix}-contacts`}
+		embedded
+		{knownUsers}
+		onDirectMessage={handleDirectMessage}
+	/>
 </div>
 
 <style>
@@ -241,7 +250,7 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
         line-height: 1;
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 767px) {
         .chat-container {
             flex-direction: column;
         }
