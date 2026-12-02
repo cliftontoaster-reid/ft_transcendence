@@ -62,17 +62,36 @@
 	}
 
 	@media (max-width: 1000px) {
+		$full-bleed-offset: calc(-1 * max(1.5rem, calc((100vw - 1600px) / 2 + 1.5rem)));
+
 		.overview-chat-container {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto auto;
+			row-gap: 1rem;
+		}
+
+		.home-content {
+			width: auto;
+			margin-left: $full-bleed-offset;
+			margin-right: $full-bleed-offset;
+			height: auto;
 		}
 
 		.chat-sidebar {
+			width: auto;
+			margin-left: $full-bleed-offset;
+			margin-right: $full-bleed-offset;
 			padding-top: 0;
 			height: auto;
 		}
 
-		.home-content,
+		.chat-sidebar .chat-container {
+			border-radius: 0;
+			border-left: none;
+			border-right: none;
+			height: auto;
+		}
+
 		.overview-section {
 			height: auto;
 		}
@@ -80,10 +99,7 @@
 		.overview-section .overview-container {
 			height: auto;
 			aspect-ratio: 16 / 9;
-		}
-
-		.chat-sidebar .chat-container {
-			height: auto;
+			border-radius: 0;
 		}
 
 		.chat-sidebar .chat-messages {
@@ -92,48 +108,45 @@
 		}
 	}
 
+	.chat-container {
+		background: rgb(24 24 27 / 75%);
+		border: 1px solid #27272a;
+		border-radius: 6px;
+		box-shadow:
+			0 8px 24px rgba(0, 0, 0, 0.4),
+			0 0 8px 1px rgb(255 122 26 / 18%),
+			0 0 16px 3px rgb(255 122 26 / 8%);
+		transition: box-shadow 0.25s ease;
 
-		.chat-container {
-			background: rgb(24 24 27 / 75%);
-			border: 1px solid #27272a;
-			border-radius: 6px;
-			box-shadow:
-				0 8px 24px rgba(0, 0, 0, 0.4),
-				0 0 8px 1px rgb(255 122 26 / 18%),
-				0 0 16px 3px rgb(255 122 26 / 8%);
-			transition: box-shadow 0.25s ease;
-
-			&:hover,
-			&:focus-within {
-				box-shadow: none;
-			}
+		&:hover,
+		&:focus-within {
+			box-shadow: none;
 		}
+	}
 
-		.chat-header {
-			background: rgb(32 32 36 / 75%);
-			border-bottom: 1px solid #27272a;
+	.chat-header {
+		background: rgb(32 32 36 / 75%);
+		border-bottom: 1px solid #27272a;
 
-			h3 {
-				color: #ffffff;
-			}
+		h3 {
+			color: #ffffff;
 		}
+	}
 
-		.status-dot {
-			background-color: #71717a;
+	.status-dot {
+		background-color: #71717a;
 
-			&.connected {
-				background-color: #22c55e;
-				box-shadow: 0 0 8px #22c55e;
-			}
+		&.connected {
+			background-color: #22c55e;
+			box-shadow: 0 0 8px #22c55e;
 		}
+	}
 
-		.back-button {
+	.back-button {
+		color: #ffad5c;
+
+		&:hover {
 			color: #ffad5c;
-
-			&:hover {
-				color: #ffad5c;
-			}
 		}
+	}
 }
-
-

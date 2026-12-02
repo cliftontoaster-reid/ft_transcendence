@@ -9,38 +9,44 @@
 
   let {
     onDirectMessage,
+    onRemoveContact,
     embedded = false,
     knownUsers = []
   }: {
     onDirectMessage?: (userId: string) => void;
+    onRemoveContact?: (userId: string) => void;
     embedded?: boolean;
     knownUsers?: User[];
   } = $props();
 
-  // Use knownUsers from parent, fallback to hardcoded for backward compatibility
   let contacts = $state<{ id: string; name: string; initials: string; online: boolean }[]>([
     { id: 'julien', name: 'Julien', initials: 'J', online: true },
     { id: 'leo', name: 'Léo', initials: 'L', online: true },
     { id: 'bastien', name: 'Bastien', initials: 'B', online: false },
   ]);
-  
-  // Update contacts when knownUsers changes
+
+  let removedIds = $state<string[]>([]);
+
   $effect(() => {
     if (knownUsers.length > 0) {
-      contacts = knownUsers.map(user => ({
-        id: user.id,
-        name: user.name,
-        initials: user.name.charAt(0).toUpperCase(),
-        online: true, // Assume online if in known users
-      }));
+      contacts = knownUsers
+        .filter((user) => !removedIds.includes(user.id))
+        .map((user) => ({
+          id: user.id,
+          name: user.name,
+          initials: user.name.charAt(0).toUpperCase(),
+          online: true,
+        }));
     }
   });
 
   const ACTION_DM = 'dm';
   const ACTION_INVITE = 'invite';
   const ACTION_ACTIVITY = 'activity';
-  const actions = [ACTION_DM, ACTION_INVITE, ACTION_ACTIVITY] as const;
+  const ACTION_REMOVE = 'remove';
+  const actions = [ACTION_DM, ACTION_INVITE, ACTION_ACTIVITY, ACTION_REMOVE] as const;
 
+  let pendingRemoveId = $state<string | null>(null);
   let activeContact = $state<string | null>(null);
   let selectedAction = $state('');
   let activityContact = $state<{ id: string; name: string; initials: string; online: boolean } | null>(null);
@@ -48,10 +54,11 @@
   let isAddContactOpen = $state(false);
   let newContactName = $state('');
   let addContactError = $state('');
+
   let visibleContacts = $derived(
     contacts.filter((contact) => {
       if (contactFilter === 'online') return contact.online;
-      if (contactFilter === 'chats') return true; // All known users are in chats
+      if (contactFilter === 'chats') return true;
       return true;
     }),
   );
@@ -59,29 +66,56 @@
   function toggleContact(id: string) {
     activeContact = activeContact === id ? null : id;
     selectedAction = '';
+    pendingRemoveId = null;
   }
 
-  function actionLabel(action: (typeof actions)[number]) {
+  function actionLabel(action: (typeof actions)[number], contactId?: string) {
     if (action === ACTION_DM) return m.contacts_action_send_dm();
     if (action === ACTION_INVITE) return m.contacts_action_invite_room();
-    return m.contacts_action_view_activity();
+    if (action === ACTION_ACTIVITY) return m.contacts_action_view_activity();
+    return pendingRemoveId === contactId
+      ? m.contacts_action_confirm_remove()
+      : m.contacts_action_remove();
   }
 
   function chooseAction(action: (typeof actions)[number], contactId: string) {
     const contact = contacts.find((item) => item.id === contactId);
+
     if (action === ACTION_DM) {
       onDirectMessage?.(contactId);
       selectedAction = '';
+      activeContact = null;
+      pendingRemoveId = null;
     } else if (action === ACTION_ACTIVITY) {
       activityContact = contact ?? null;
       selectedAction = '';
+      activeContact = null;
+      pendingRemoveId = null;
+    } else if (action === ACTION_REMOVE) {
+      if (pendingRemoveId !== contactId) {
+        pendingRemoveId = contactId;
+        return;
+      }
+
+      removedIds = [...removedIds, contactId];
+      contacts = contacts.filter((item) => item.id !== contactId);
+
+      if (activityContact?.id === contactId) {
+        activityContact = null;
+      }
+
+      selectedAction = m.contacts_removed_notice({ name: contact?.name ?? contactId });
+      pendingRemoveId = null;
+      activeContact = null;
+      onRemoveContact?.(contactId);
     } else {
       selectedAction = m.contacts_action_coming_soon({
-        action: actionLabel(action),
+        action: actionLabel(action, contactId),
         name: contact?.name ?? contactId
       });
+      activeContact = null;
+      pendingRemoveId = null;
     }
-    activeContact = null;
   }
 
   function addContact(event: SubmitEvent) {
@@ -97,6 +131,7 @@
     }
 
     const id = name.toLowerCase().replace(/\s+/g, '-');
+    removedIds = removedIds.filter((removedId) => removedId !== id);
     contacts.push({ id, name, initials: name.charAt(0).toUpperCase(), online: false });
     newContactName = '';
     addContactError = '';
@@ -106,6 +141,7 @@
   function handleWindowKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       activeContact = null;
+      pendingRemoveId = null;
       isAddContactOpen = false;
     }
   }
@@ -115,6 +151,7 @@
     if (event.target.closest('.contact, .contact-actions')) return;
 
     activeContact = null;
+    pendingRemoveId = null;
   }
 </script>
 
@@ -190,11 +227,12 @@
               {#each actions as action (action)}
                 <button
                   class="contact-action"
+                  class:danger={action === ACTION_REMOVE}
                   type="button"
                   role="menuitem"
                   onclick={() => chooseAction(action, contact.id)}
                 >
-                  {actionLabel(action)}
+                  {actionLabel(action, contact.id)}
                 </button>
               {/each}
             </div>
@@ -205,6 +243,7 @@
     <p class="action-notice" aria-live="polite">{selectedAction}</p>
   </section>
 </aside>
+
 
 <style>
   .contacts-sidebar {
@@ -510,6 +549,15 @@
     background: #71717a;
   }
 
+  .contact-action.danger {
+    color: #fca5a5;
+  }
+
+  .contact-action.danger:hover {
+    background: rgb(127 29 29 / 45%);
+    color: #fecaca;
+  }
+
   @media (max-width: 1000px) {
     .contacts-sidebar {
       width: 100%;
@@ -538,7 +586,7 @@
     }
 
     .contact-list {
-      display: flex;
+      display: grid;
       gap: 1rem;
       overflow-x: auto;
     }
@@ -558,5 +606,7 @@
       border-top: 1px solid #27272a;
       border-left: 0;
     }
+
+    
   }
 </style>
