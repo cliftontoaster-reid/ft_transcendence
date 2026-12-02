@@ -113,5 +113,9 @@
 	"overview_default_title": "Titre du film",
 	"overview_default_description": "Description du film",
 	"overview_default_primary_action": "Lecture",
-	"overview_default_secondary_action": "Plus d'infos"
+	"overview_default_secondary_action": "Plus d'infos",
+	"contacts_action_remove": "Retirer le contact",
+	"contacts_action_confirm_remove": "Confirmer le retrait",
+	"contacts_removed_notice": "{name} a été retiré des contacts."
+
 }

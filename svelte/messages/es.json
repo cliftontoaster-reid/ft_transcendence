@@ -113,5 +113,8 @@
 	"overview_default_title": "Título de la película",
 	"overview_default_description": "Descripción de la película",
 	"overview_default_primary_action": "Ver",
-	"overview_default_secondary_action": "Más info"
+	"overview_default_secondary_action": "Más info",
+	"contacts_action_remove": "Eliminar contacto",
+	"contacts_action_confirm_remove": "Confirmar eliminación",
+	"contacts_removed_notice": "Se eliminó a {name} de los contactos."
 }
