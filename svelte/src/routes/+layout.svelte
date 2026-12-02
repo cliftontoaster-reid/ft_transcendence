@@ -575,12 +575,15 @@
 		.mobile-login-btn {
 			margin-top: 0.35rem;
 			text-align: center;
-			padding: 0.65rem 1rem;
+			padding: 0.55rem 0.75rem;
 			border-radius: 999px;
 			border: 1px solid rgb(255 173 92 / 55%);
 			color: #ffad5c;
 			text-decoration: none;
 			font-weight: 700;
+			font-size: 0.9rem;
+			line-height: 1.2;
+			white-space: nowrap;
 		}
 
 		.mobile-login-btn:hover,

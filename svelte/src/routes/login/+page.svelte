@@ -68,9 +68,10 @@
 			}}
 		>
 			{#if mode === 'register'}
-				<label for="username">{m.login_label_username()}</label>
+				<label for="login-username">{m.login_label_username()}</label>
 				<input
-					id="username"
+					id="login-username"
+					name="username"
 					bind:value={username}
 					type="text"
 					autocomplete="username"
@@ -80,15 +81,23 @@
 				/>
 			{/if}
 
-			<label for="email">{m.login_label_email()}</label>
-			<input id="email" bind:value={email} type="email" autocomplete="email" required />
+			<label for="login-email">{m.login_label_email()}</label>
+			<input
+				id="login-email"
+				name="email"
+				bind:value={email}
+				type="email"
+				autocomplete="email"
+				required
+			/>
 
 			<div class="password-label">
-				<label for="password">{m.login_label_password()}</label>
+				<label for="login-password">{m.login_label_password()}</label>
 				{#if mode === 'login'}<a href="/login">{m.login_forgot_password()}</a>{/if}
 			</div>
 			<input
-				id="password"
+				id="login-password"
+				name="password"
 				bind:value={password}
 				type="password"
 				autocomplete="current-password"
@@ -97,9 +106,10 @@
 			/>
 
 			{#if mode === 'register'}
-				<label for="password-confirmation">{m.login_label_password_confirm()}</label>
+				<label for="login-password-confirmation">{m.login_label_password_confirm()}</label>
 				<input
-					id="password-confirmation"
+					id="login-password-confirmation"
+					name="password-confirmation"
 					bind:value={passwordConfirmation}
 					type="password"
 					autocomplete="new-password"

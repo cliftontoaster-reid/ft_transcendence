@@ -71,6 +71,8 @@
 		aria-label={m.chat_emoji_picker_label()}
 	>
 		<input
+			id={`${pickerId}-search`}
+			name={`${pickerId}-query`}
 			class="emoji-search"
 			type="search"
 			bind:value={query}

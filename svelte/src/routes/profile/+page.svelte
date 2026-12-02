@@ -99,7 +99,7 @@
                 }}
         >
             {#if data.setupUsername}
-                <input type="hidden" name="setup" value="username" />
+                <input id="profile-setup" name="setup" type="hidden" value="username" />
                 <p class="intro">Choose a username to finish setting up your account.</p>
             {/if}
 
@@ -110,6 +110,7 @@
             <label>
                 {m.profile_edit_display_name()}
                 <input
+                    id="profile-display-name"
                     name="display_name"
                     maxlength="256"
                     required={!data.setupUsername}
@@ -119,6 +120,7 @@
             <label>
                 {m.profile_edit_username()}
                 <input
+                    id="profile-username"
                     name="username"
                     maxlength="64"
                     required={data.setupUsername}
@@ -139,6 +141,7 @@
             <label>
                 {m.profile_edit_avatar_url()}
                 <input
+                    id="profile-avatar-url"
                     name="avatar_url"
                     maxlength="2048"
                     value={form?.values?.avatar_url ?? profile.avatarUrl}
@@ -147,6 +150,7 @@
             <label>
                 Avatar image
                 <input
+                    id="profile-avatar-file"
                     name="avatar_file"
                     type="file"
                     accept="image/png,image/jpeg,image/gif,image/webp"
@@ -156,6 +160,7 @@
             <label>
                 Banner URL
                 <input
+                    id="profile-banner-url"
                     name="banner_url"
                     maxlength="2048"
                     value={form?.values?.banner_url ?? profile.bannerUrl}
@@ -166,6 +171,7 @@
             <label>
                 Banner image
                 <input
+                    id="profile-banner-file"
                     name="banner_file"
                     type="file"
                     accept="image/png,image/jpeg,image/gif,image/webp"
@@ -177,11 +183,11 @@
             <label>
                 Bio
                 {m.profile_edit_bio()}
-                <textarea name="bio" maxlength="500">{form?.values?.bio ?? profile.bio}</textarea>
+                <textarea id="profile-bio" name="bio" maxlength="500">{form?.values?.bio ?? profile.bio}</textarea>
             </label>
             <label>
                 {m.profile_age_bracket_label()}
-                <select name="age">
+                <select id="profile-age" name="age">
                     {#each ageBrackets as bracket (bracket)}
                         <option
                             value={bracket}

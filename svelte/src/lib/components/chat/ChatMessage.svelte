@@ -6,6 +6,7 @@
 
 	let {
 		message,
+		idPrefix,
 		isOwn,
 		isEmojiPickerOpen,
 		onToggleEmojiPicker,
@@ -13,6 +14,7 @@
 		onReact
 	}: {
 		message: ChatMessageData;
+		idPrefix: string;
 		isOwn: boolean;
 		isEmojiPickerOpen: boolean;
 		onToggleEmojiPicker: () => void;
@@ -29,7 +31,7 @@
 		emojiSearchQuery = '';
 	}
 
-	const pickerId = $derived(`reaction-emoji-picker-${message.id}`);
+	const pickerId = $derived(`${idPrefix}-reaction-emoji-picker-${message.id}`);
 	const dateLocale = $derived.by(() => {
 		const locale = getLocale();
 		if (locale === 'fr') return 'fr-FR';

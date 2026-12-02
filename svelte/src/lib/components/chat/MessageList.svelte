@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
+	import { getLocale, toLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import type { ChatMessage as ChatMessageData } from '$lib/chat/store.svelte';
 	import ChatMessage from './ChatMessage.svelte';
 
 	let {
 		messages,
+		idPrefix,
 		currentUserId,
 		isDirectMessage,
 		channelName,
@@ -12,6 +16,7 @@
 		onReact
 	}: {
 		messages: ChatMessageData[];
+		idPrefix: string;
 		currentUserId: string | null;
 		isDirectMessage: boolean;
 		channelName: string;
@@ -19,6 +24,9 @@
 		onReact: (message: ChatMessageData, emoji: string, existingReplyId?: string) => void;
 	} = $props();
 
+	const messageLocale = $derived(
+		toLocale(page.url.pathname.split('/').filter(Boolean)[0]) ?? getLocale()
+	);
 	let messagesElement: HTMLDivElement | null = null;
 	let scrollTimeout: ReturnType<typeof setTimeout> | undefined;
 	let reactionPickerMessageId = $state<string | null>(null);
@@ -92,13 +100,14 @@
 		<p class="empty-chat">
 			{isDirectMessage && channelName !== 'Chat général'
 				? `Commencez une conversation avec ${channelName}.`
-				: 'Aucun message pour le moment.'}
+				: m.chat_empty_messages({}, { locale: messageLocale })}
 		</p>
 	{:else}
 		{#each messages.filter((message) => !message.repliesTo) as message (message.id)}
 			<div class="message-group" class:own={message.isOwn} class:other={!message.isOwn}>
 				<ChatMessage
 					{message}
+					{idPrefix}
 					isOwn={!!currentUserId && message.senderId === currentUserId}
 					isEmojiPickerOpen={reactionPickerMessageId === message.id}
 					onToggleEmojiPicker={() => toggleReactionPicker(message.id)}

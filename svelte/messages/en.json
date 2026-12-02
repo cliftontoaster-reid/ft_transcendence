@@ -28,6 +28,7 @@
 	"chat_open_emojis_label": "Open emojis",
 	"chat_open_emojis_title": "Open emojis",
 	"chat_send_button": "Send",
+	"chat_empty_messages": "No messages yet.",
 	"contacts_activity_close_label": "Close activity",
 	"contacts_activity_title": "{name}'s activity",
 	"contacts_activity_currently_watching": "Currently watching",

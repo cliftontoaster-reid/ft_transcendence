@@ -7,6 +7,8 @@
 <div class="search-container">
   <div class="search-field">
     <input
+      id="global-search"
+      name="search"
       type="text"
       placeholder={m.search_placeholder()}
       bind:value={searchQuery}
