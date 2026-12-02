@@ -235,6 +235,7 @@
 	{/if}
 </header>
 
+
 <main class="site-main">
 	{#key activeLocale}
 		{@render children()}
@@ -242,6 +243,15 @@
 </main>
 
 <footer class="site-footer">
+	<nav class="footer-legal" aria-label={m.legal_nav_label({}, { locale: activeLocale })}>
+		<a href={resolve(localizeHref('/privacy') as Pathname)}>
+			{m.legal_privacy_title({}, { locale: activeLocale })}
+		</a>
+		<span aria-hidden="true">·</span>
+		<a href={resolve(localizeHref('/terms') as Pathname)}>
+			{m.legal_terms_title({}, { locale: activeLocale })}
+		</a>
+	</nav>
 	<p>{m.footer_rights({}, { locale: activeLocale })}</p>
 </footer>
 
@@ -578,5 +588,25 @@
 			background: rgb(255 122 26 / 16%);
 			color: #ff7a1a;
 		}
+
+		.footer-legal {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 0.75rem;
+		margin-bottom: 0.6rem;
+	}
+
+	.footer-legal a {
+		color: #ffad5c;
+		text-decoration: none;
+		transition: color 0.2s ease;
+	}
+
+	.footer-legal a:hover,
+	.footer-legal a:focus-visible {
+		color: #ff7a1a;
+		text-decoration: underline;
+	}
 	}
 </style>
