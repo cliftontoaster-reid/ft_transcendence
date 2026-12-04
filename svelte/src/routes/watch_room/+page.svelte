@@ -1,13 +1,10 @@
 <script lang="ts">
+  import type { PageData } from './$types';
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
   import '$lib/components/chat/css/watch-room.scss';
 
-  const film = {
-    title: "Never Gonna Give You Up",
-    src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    poster: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800"
-  };
+  let { data }: { data: PageData } = $props();
 
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
@@ -84,7 +81,7 @@
 </script>
 
 <svelte:head>
-  <title>{film.title} - Watch Room</title>
+  <title>{data.film.title} - Watch Room</title>
 </svelte:head>
 
 <svelte:document onfullscreenchange={handleFullscreenChange} />
@@ -103,9 +100,9 @@
         onmousemove={handleMouseMove}
       >
         <VideoPlayer
-          src={film.src}
-          poster={film.poster}
-          title={film.title}
+          src={data.film.src}
+          poster={data.film.poster}
+          title={data.film.title}
         />
 
         <!-- Standard fullscreen button (Normal mode) -->
@@ -197,7 +194,7 @@
       </div>
 
       <div class="film-info">
-        <h2>{film.title}</h2>
+        <h2>{data.film.title}</h2>
       </div>
     </section>
 
