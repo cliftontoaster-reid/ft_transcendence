@@ -35,7 +35,6 @@
 
 			<div class="profile-meta">
 				<div class="identity">
-					<span class="eyebrow">{m.profile_account_eyebrow()}</span>
 					<h1>{profile.displayName}</h1>
 					{#if profile.username}
 						<p class="username">@{profile.username}</p>

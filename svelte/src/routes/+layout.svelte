@@ -31,7 +31,7 @@
 	import '@fontsource/hanken-grotesk/600.css';
 
 	// Importation librarie for icons
-	import { Home, Movie, LiveTv, Person, Settings } from '@material-symbols-svg/svelte/rounded';
+	import { Home, Movie, Person, Settings } from '@material-symbols-svg/svelte/rounded';
 	import { Menu, Close } from '@material-symbols-svg/svelte/rounded';
 
 	let { children, data } = $props();
@@ -102,12 +102,6 @@
 			<a href={resolve(localizeHref('/movies') as Pathname)} class="nav-item" title={m.nav_movies({}, { locale: activeLocale })}>
 				<Movie class="icon" />
 			</a>
-			<a href={resolve(localizeHref('/watch_room') as Pathname)} class="nav-item" title={m.nav_watch_room({}, { locale: activeLocale })}>
-				<LiveTv class="icon" />
-			</a>
-			<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
-				<Person class="icon" />
-			</a>
 			<div class="settings-menu" bind:this={menuRef}>
 				<button
 					type="button"
@@ -143,9 +137,15 @@
 					</div>
 				{/if}
 			</div>
-			<a href={resolve(localizeHref('/login') as Pathname)} class="login-link">
-				{m.nav_login({}, { locale: activeLocale })}
-			</a>
+			{#if data.isLoggedIn}
+				<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
+					<Person class="icon" />
+				</a>
+			{:else}
+				<a href={resolve(localizeHref('/login') as Pathname)} class="login-link">
+					{m.nav_login({}, { locale: activeLocale })}
+				</a>
+			{/if}
 		</div>
 
 		<!-- Bouton menu burger (mobile) -->
@@ -185,23 +185,6 @@
 				<Movie class="icon" />
 				<span>{m.nav_movies({}, { locale: activeLocale })}</span>
 			</a>
-			<a
-				href={resolve(localizeHref('/watch_room') as Pathname)}
-				class="mobile-link"
-				onclick={closeMobileMenu}
-			>
-				<LiveTv class="icon" />
-				<span>{m.nav_watch_room({}, { locale: activeLocale })}</span>
-			</a>
-			<a
-				href={resolve(localizeHref('/profile') as Pathname)}
-				class="mobile-link"
-				onclick={closeMobileMenu}
-			>
-				<Person class="icon" />
-				<span>{m.nav_profile({}, { locale: activeLocale })}</span>
-			</a>
-
 			<div class="mobile-lang-section">
 				<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
 				<div class="mobile-lang-list">
@@ -224,13 +207,24 @@
 				</div>
 			</div>
 
-			<a
-				href={resolve(localizeHref('/login') as Pathname)}
-				class="mobile-login-btn"
-				onclick={closeMobileMenu}
-			>
-				{m.nav_login({}, { locale: activeLocale })}
-			</a>
+			{#if data.isLoggedIn}
+				<a
+					href={resolve(localizeHref('/profile') as Pathname)}
+					class="mobile-link"
+					onclick={closeMobileMenu}
+				>
+					<Person class="icon" />
+					<span>{m.nav_profile({}, { locale: activeLocale })}</span>
+				</a>
+			{:else}
+				<a
+					href={resolve(localizeHref('/login') as Pathname)}
+					class="mobile-login-btn"
+					onclick={closeMobileMenu}
+				>
+					{m.nav_login({}, { locale: activeLocale })}
+				</a>
+			{/if}
 		</div>
 	{/if}
 </header>

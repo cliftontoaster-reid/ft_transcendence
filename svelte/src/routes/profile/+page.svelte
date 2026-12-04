@@ -175,7 +175,6 @@
                 <span class="hint">Choose either a URL or an image file, not both.</span>
             </label>
             <label>
-                Bio
                 {m.profile_edit_bio()}
                 <textarea name="bio" maxlength="500">{form?.values?.bio ?? profile.bio}</textarea>
             </label>
