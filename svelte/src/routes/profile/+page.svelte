@@ -1,11 +1,15 @@
 <script lang="ts">
+    import { goto } from '$app/navigation';
     import { enhance } from '$app/forms';
+    import { logout } from '$lib/auth';
     import ProfileCard from '$lib/components/ProfileCard.svelte';
     import { ageBrackets, ageLabels } from '$lib/profile';
     import * as m from '$lib/paraglide/messages.js';
     import type { ActionData, PageData } from './$types';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
+    let loggingOut = $state(false);
+    let logoutError = $state('');
 
     // Shape comes from `user.proto` (User) and the `users` table of db.dbml.
     const profile = $derived(data.profile);
@@ -54,6 +58,21 @@
         editing = !editing;
         cancelUsernameCheck();
         usernameStatus = 'idle';
+    }
+
+    async function handleLogout() {
+        loggingOut = true;
+        logoutError = '';
+        try {
+            await logout();
+        } catch (error) {
+            console.error('Logout request failed', error);
+            logoutError = m.profile_logout_error();
+            loggingOut = false;
+            return;
+        }
+
+        await goto('/login', { invalidateAll: true });
     }
 
     function onBannerUrlInput() {
@@ -197,6 +216,17 @@
             </div>
         </form>
     {/if}
+
+    {#snippet footer()}
+        <div class="logout-section">
+            {#if logoutError}
+                <p class="error" role="alert">{logoutError}</p>
+            {/if}
+            <button class="logout" type="button" onclick={handleLogout} disabled={loggingOut}>
+                {m.profile_logout()}
+            </button>
+        </div>
+    {/snippet}
 </ProfileCard>
 
 <style>
@@ -222,8 +252,25 @@
         color: #120d09;
     }
 
+    .logout {
+        background: transparent;
+        border: 1px solid rgba(255, 138, 29, 0.6);
+        color: #ffb06b;
+    }
+
+    .logout-section {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.75rem;
+    }
+
     @media (max-width: 760px) {
         button {
+            width: 100%;
+        }
+
+        .logout-section {
             width: 100%;
         }
     }

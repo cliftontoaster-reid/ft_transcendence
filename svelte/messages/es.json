@@ -107,6 +107,8 @@
 	"profile_edit_avatar_url": "URL del avatar",
 	"profile_edit_bio": "Biografía",
 	"profile_edit_save": "Guardar",
+	"profile_logout": "Cerrar sesión",
+	"profile_logout_error": "No se pudo cerrar sesión. Inténtalo de nuevo.",
 	"watchroom_page_title_suffix": "Reproducción",
 	"watchroom_back_to_catalog": "Volver al catálogo",
 	"watchroom_chat_sidebar_label": "Chat de la sala",

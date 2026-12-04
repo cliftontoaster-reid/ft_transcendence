@@ -6,13 +6,16 @@
 	let {
 		profile,
 		actions,
-		children
+		children,
+		footer
 	}: {
 		profile: Profile;
 		/** Buttons shown next to the name (e.g. "Edit"). */
 		actions?: Snippet;
 		/** Content rendered between the header and the info panels (e.g. an edit form). */
 		children?: Snippet;
+		/** Content rendered below the profile information. */
+		footer?: Snippet;
 	} = $props();
 </script>
 
@@ -75,6 +78,12 @@
 				</ul>
 			</section>
 		</div>
+
+		{#if footer}
+			<div class="profile-footer">
+				{@render footer()}
+			</div>
+		{/if}
 	</section>
 </main>
 
@@ -180,6 +189,12 @@
 		padding: 0 20px 20px;
 	}
 
+	.profile-footer {
+		display: flex;
+		justify-content: flex-end;
+		padding: 0 20px 20px;
+	}
+
 	.full-width {
 		width: 100%;
 	}
@@ -268,6 +283,9 @@
 			display: flex;
 			flex-direction: column;
 			gap: 12px;
+			padding: 0 16px 16px;
+		}
+		.profile-footer {
 			padding: 0 16px 16px;
 		}
 		.panel {
