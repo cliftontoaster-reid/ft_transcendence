@@ -107,6 +107,8 @@
 	"profile_edit_avatar_url": "Avatar URL",
 	"profile_edit_bio": "Bio",
 	"profile_edit_save": "Save",
+	"profile_logout": "Log out",
+	"profile_logout_error": "Log out failed. Please try again.",
 	"watchroom_page_title_suffix": "Playback",
 	"watchroom_back_to_catalog": "Back to catalog",
 	"watchroom_chat_sidebar_label": "Watch room chat",

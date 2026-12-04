@@ -8,6 +8,17 @@ export function providerLoginUrl(provider: 'google' | 'discord'): string {
 	return `${authUrl}/auth/login/${provider}?${params.toString()}`;
 }
 
+export async function logout(): Promise<void> {
+	const response = await fetch(`${authUrl}/auth/logout`, {
+		method: 'POST',
+		credentials: 'include'
+	});
+
+	if (!response.ok) {
+		throw new Error(`Logout failed with status ${response.status}`);
+	}
+}
+
 export async function passwordLogin(email: string, password: string): Promise<void> {
 	const response = await fetch(`${authUrl}/auth/login`, {
 		method: 'POST',
