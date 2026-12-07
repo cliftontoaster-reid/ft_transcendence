@@ -19,6 +19,8 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import { navigating } from '$app/state';
+  import type { Pathname } from '$app/types';
+  import { resolve } from '$app/paths';
   import { getContext } from 'svelte';
   import Color from '$lib/components/CarouselPartical.svelte';
   import CarouselRow from '$lib/components/CarouselRow.svelte';
@@ -29,6 +31,7 @@
   import type { PageData } from './$types';
   import { colors } from '$lib/colors';
   import { SEARCH_QUERY_CONTEXT, type SearchQueryState } from '$lib/search-context';
+  import { localizeHref } from '$lib/paraglide/runtime.js';
   import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/home.scss';
 
@@ -92,7 +95,7 @@
           <Overview
             title={m.home_overview_title()}
             imageUrl="/overview.svg"
-            playHref="/watch_room"
+            playHref={`${resolve(localizeHref('/watch_room') as Pathname)}?film=${featuredFilm.slug}`}
             onPrimaryClick={() => {}}
             onSecondaryClick={() => {}}
           />
