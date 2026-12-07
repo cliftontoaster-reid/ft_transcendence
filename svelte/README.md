@@ -38,6 +38,14 @@ The checked-in `example/oidc.toml` redirects successful logins to the Docker app
 `PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` and change
 `post_login_redirect` in `example/oidc.toml` to `http://localhost:5173/`.
 
+## User interaction
+
+After signing in, use the chat sidebar to add friends by username, open their
+profiles, or start a direct conversation. Friend relationships are stored by
+the user service; chat messages are currently held in memory by the chat service
+and are cleared when it restarts. When changing the web app's origin, update
+`CHAT_ALLOWED_ORIGINS` and `PUBLIC_CHAT_URL` for the chat and web services.
+
 ## Building
 
 To create a production version of your app:

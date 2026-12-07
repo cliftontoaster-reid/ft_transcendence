@@ -1,67 +1,77 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Pathname } from '$app/types';
+  import { localizeHref } from '$lib/paraglide/runtime.js';
   import ContactActivity from '$lib/components/ContactActivity.svelte';
   import * as m from '$lib/paraglide/messages.js';
 
-  interface User {
+  interface Friend {
     id: string;
-    name: string;
+    username: string;
+    displayName: string;
   }
 
   let {
     onDirectMessage,
-    onRemoveContact,
-    embedded = false,
-    knownUsers = []
+    onFriendsChange,
+    embedded = false
   }: {
     onDirectMessage?: (userId: string) => void;
-    onRemoveContact?: (userId: string) => void;
+    onFriendsChange?: (friends: Friend[]) => void;
     embedded?: boolean;
-    knownUsers?: User[];
   } = $props();
 
-  let contacts = $state<{ id: string; name: string; initials: string; online: boolean }[]>([
-    { id: 'julien', name: 'Julien', initials: 'J', online: true },
-    { id: 'leo', name: 'Léo', initials: 'L', online: true },
-    { id: 'bastien', name: 'Bastien', initials: 'B', online: false },
-  ]);
-
-  let removedIds = $state<string[]>([]);
-
-  $effect(() => {
-    if (knownUsers.length > 0) {
-      contacts = knownUsers
-        .filter((user) => !removedIds.includes(user.id))
-        .map((user) => ({
-          id: user.id,
-          name: user.name,
-          initials: user.name.charAt(0).toUpperCase(),
-          online: true,
-        }));
-    }
-  });
+  let friends = $state<Friend[]>([]);
+  let contacts = $derived(friends.map((friend) => ({
+    ...friend,
+    name: friend.displayName || friend.username,
+    initials: (friend.displayName || friend.username).charAt(0).toUpperCase(),
+    online: false
+  })));
 
   const ACTION_DM = 'dm';
   const ACTION_INVITE = 'invite';
   const ACTION_ACTIVITY = 'activity';
+  const ACTION_PROFILE = 'profile';
   const ACTION_REMOVE = 'remove';
-  const actions = [ACTION_DM, ACTION_INVITE, ACTION_ACTIVITY, ACTION_REMOVE] as const;
+  const actions = [ACTION_DM, ACTION_INVITE, ACTION_ACTIVITY, ACTION_PROFILE, ACTION_REMOVE] as const;
 
   let pendingRemoveId = $state<string | null>(null);
   let activeContact = $state<string | null>(null);
   let selectedAction = $state('');
   let activityContact = $state<{ id: string; name: string; initials: string; online: boolean } | null>(null);
-  let contactFilter = $state('all');
   let isAddContactOpen = $state(false);
-  let newContactName = $state('');
+  let newContactUsername = $state('');
   let addContactError = $state('');
+  let loadError = $state('');
 
-  let visibleContacts = $derived(
-    contacts.filter((contact) => {
-      if (contactFilter === 'online') return contact.online;
-      if (contactFilter === 'chats') return true;
-      return true;
-    }),
-  );
+  const visibleContacts = $derived(contacts);
+
+  onMount(() => {
+    void loadFriends();
+  });
+
+  async function loadFriends() {
+    try {
+      const response = await fetch('/api/friends');
+      const body = (await response.json().catch(() => null)) as
+        | { friends?: Friend[] }
+        | null;
+      if (!response.ok || !body || !Array.isArray(body.friends)) {
+        throw new Error('Unable to load friends');
+      }
+      friends = body.friends;
+      onFriendsChange?.(body.friends);
+      loadError = '';
+    } catch (error) {
+      console.error('Failed to load friends', error);
+      loadError = m.contacts_error_load_failed();
+    }
+  }
+
+  function profileHref(username: string) {
+    return localizeHref(`/profile/${encodeURIComponent(username)}` as Pathname);
+  }
 
   function toggleContact(id: string) {
     activeContact = activeContact === id ? null : id;
@@ -73,12 +83,13 @@
     if (action === ACTION_DM) return m.contacts_action_send_dm();
     if (action === ACTION_INVITE) return m.contacts_action_invite_room();
     if (action === ACTION_ACTIVITY) return m.contacts_action_view_activity();
+    if (action === ACTION_PROFILE) return m.nav_profile();
     return pendingRemoveId === contactId
       ? m.contacts_action_confirm_remove()
       : m.contacts_action_remove();
   }
 
-  function chooseAction(action: (typeof actions)[number], contactId: string) {
+  async function chooseAction(action: (typeof actions)[number], contactId: string) {
     const contact = contacts.find((item) => item.id === contactId);
 
     if (action === ACTION_DM) {
@@ -91,23 +102,32 @@
       selectedAction = '';
       activeContact = null;
       pendingRemoveId = null;
+    } else if (action === ACTION_PROFILE) {
+      activeContact = null;
+      pendingRemoveId = null;
     } else if (action === ACTION_REMOVE) {
       if (pendingRemoveId !== contactId) {
         pendingRemoveId = contactId;
         return;
       }
 
-      removedIds = [...removedIds, contactId];
-      contacts = contacts.filter((item) => item.id !== contactId);
-
-      if (activityContact?.id === contactId) {
-        activityContact = null;
+      try {
+        const response = await fetch('/api/friends', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ friendId: contactId })
+        });
+        if (!response.ok) throw new Error('Unable to remove friend');
+        friends = friends.filter((friend) => friend.id !== contactId);
+        onFriendsChange?.(friends);
+        if (activityContact?.id === contactId) activityContact = null;
+        selectedAction = m.contacts_removed_notice({ name: contact?.name ?? contactId });
+      } catch (error) {
+        console.error('Failed to remove friend', error);
+        selectedAction = m.contacts_error_remove_failed();
       }
-
-      selectedAction = m.contacts_removed_notice({ name: contact?.name ?? contactId });
       pendingRemoveId = null;
       activeContact = null;
-      onRemoveContact?.(contactId);
     } else {
       selectedAction = m.contacts_action_coming_soon({
         action: actionLabel(action, contactId),
@@ -118,24 +138,41 @@
     }
   }
 
-  function addContact(event: SubmitEvent) {
+  async function addContact(event: SubmitEvent) {
     event.preventDefault();
-    const name = newContactName.trim();
-    if (!name) {
+    const username = newContactUsername.trim().replace(/^@/, '');
+    if (!username) {
       addContactError = m.contacts_error_enter_name();
       return;
     }
-    if (contacts.some((contact) => contact.name.toLowerCase() === name.toLowerCase())) {
+    if (friends.some((friend) => friend.username.toLowerCase() === username.toLowerCase())) {
       addContactError = m.contacts_error_duplicate();
       return;
     }
 
-    const id = name.toLowerCase().replace(/\s+/g, '-');
-    removedIds = removedIds.filter((removedId) => removedId !== id);
-    contacts.push({ id, name, initials: name.charAt(0).toUpperCase(), online: false });
-    newContactName = '';
-    addContactError = '';
-    isAddContactOpen = false;
+    try {
+      const response = await fetch('/api/friends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username })
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { friend?: Friend }
+        | null;
+      if (response.status === 404) {
+        addContactError = m.contacts_error_user_not_found();
+        return;
+      }
+      if (!response.ok || !body?.friend) throw new Error('Unable to add friend');
+      friends = [...friends, body.friend];
+      onFriendsChange?.(friends);
+      newContactUsername = '';
+      addContactError = '';
+      isAddContactOpen = false;
+    } catch (error) {
+      console.error('Failed to add friend', error);
+      addContactError = m.contacts_error_add_failed();
+    }
   }
 
   function handleWindowKeydown(event: KeyboardEvent) {
@@ -166,14 +203,6 @@
     <div class="contacts-heading">
       <h2>{m.contacts_title()}</h2>
       <div class="contact-toolbar">
-        <label class="contact-filter-label">
-          <span class="visually-hidden">{m.contacts_filter_label()}</span>
-          <select bind:value={contactFilter} aria-label={m.contacts_filter_label()}>
-            <option value="all">{m.contacts_filter_all()}</option>
-            <option value="online">{m.contacts_filter_online()}</option>
-            <option value="chats">{m.contacts_filter_in_chats()}</option>
-          </select>
-        </label>
         <button
           class="add-contact-button"
           type="button"
@@ -189,14 +218,17 @@
         </button>
       </div>
     </div>
+    {#if loadError}
+      <p class="add-contact-error" role="alert">{loadError}</p>
+    {/if}
     {#if isAddContactOpen}
       <form class="add-contact-form" onsubmit={addContact}>
-        <label class="visually-hidden" for="new-contact-name">{m.contacts_contact_name_label()}</label>
+        <label class="visually-hidden" for="new-contact-username">{m.contacts_contact_name_label()}</label>
         <input
-          id="new-contact-name"
-          bind:value={newContactName}
+          id="new-contact-username"
+          bind:value={newContactUsername}
           placeholder={m.contacts_contact_name_placeholder()}
-          autocomplete="off"
+          autocomplete="username"
         />
         <button type="submit">{m.contacts_add_label_short()}</button>
         {#if addContactError}
@@ -216,24 +248,28 @@
           >
             <span class="contact-avatar">{contact.initials}</span>
             <span class="contact-name">{contact.name}</span>
-            <span
-              class:offline={!contact.online}
-              class="contact-status"
-              aria-label={contact.online ? m.contacts_status_online() : m.contacts_status_offline()}
-            ></span>
           </button>
           {#if activeContact === contact.id}
             <div class="contact-actions" role="menu" aria-label={m.contacts_actions_menu_label({ name: contact.name })}>
               {#each actions as action (action)}
-                <button
-                  class="contact-action"
-                  class:danger={action === ACTION_REMOVE}
-                  type="button"
-                  role="menuitem"
-                  onclick={() => chooseAction(action, contact.id)}
-                >
-                  {actionLabel(action, contact.id)}
-                </button>
+                {#if action === ACTION_PROFILE}
+                  <a
+                    class="contact-action"
+                    href={profileHref(contact.username)}
+                    role="menuitem"
+                    onclick={() => (activeContact = null)}
+                  >{actionLabel(action, contact.id)}</a>
+                {:else}
+                  <button
+                    class="contact-action"
+                    class:danger={action === ACTION_REMOVE}
+                    type="button"
+                    role="menuitem"
+                    onclick={() => chooseAction(action, contact.id)}
+                  >
+                    {actionLabel(action, contact.id)}
+                  </button>
+                {/if}
               {/each}
             </div>
           {/if}
@@ -315,16 +351,6 @@
     width: 100%;
   }
 
-  .contact-filter-label {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .contact-filter-label select {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
   .add-contact-button {
     display: flex;
     align-items: center;
@@ -343,6 +369,7 @@
     line-height: 1;
     box-sizing: border-box;
     cursor: pointer;
+    text-decoration: none;
     transition:
       background-color 0.2s ease,
       box-shadow 0.2s ease,
@@ -399,35 +426,6 @@
     margin: 0;
     color: #fca5a5;
     font-size: 0.65rem;
-  }
-
-  .contact-filter-label select {
-    height: 22px;
-    padding: 0 0.25rem;
-    border: 1px solid rgb(255 173 92 / 65%);
-    border-radius: 4px;
-    background: #35242b;
-    color: #ffad5c;
-    font-size: 0.65rem;
-    text-align: center;
-    text-align-last: center;
-    cursor: pointer;
-    transition:
-      background-color 0.2s ease,
-      box-shadow 0.2s ease,
-      border-color 0.2s ease;
-  }
-
-  .contact-filter-label select:hover,
-  .contact-filter-label select:focus-visible {
-    border-color: #ffad5c;
-    background: #472b28;
-    box-shadow: 0 0 6px rgb(255 122 26 / 55%);
-  }
-
-  .contact-filter-label select:focus-visible {
-    outline: 2px solid #ffad5c;
-    outline-offset: 2px;
   }
 
   .visually-hidden {
@@ -534,19 +532,6 @@
     font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .contact-status {
-    flex: 0 0 7px;
-    width: 7px;
-    height: 7px;
-    margin-left: auto;
-    border-radius: 50%;
-    background: #22c55e;
-  }
-
-  .contact-status.offline {
-    background: #71717a;
   }
 
   .contact-action.danger {

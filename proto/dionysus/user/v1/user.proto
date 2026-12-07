@@ -101,6 +101,20 @@ message GetFriendListResponse {
   repeated User friends = 1;
 }
 
+message AddFriendRequest {
+  string username = 1;
+}
+
+message AddFriendResponse {
+  User friend = 1;
+}
+
+message RemoveFriendRequest {
+  UserID friend_id = 1;
+}
+
+message RemoveFriendResponse {}
+
 // SERVICES
 service UserService {
   // Créer un profil
@@ -117,4 +131,8 @@ service UserService {
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
   // Obtenir la liste d'amis
   rpc GetFriendList(GetFriendListRequest) returns (GetFriendListResponse);
+  // Ajouter un ami par son nom d'utilisateur
+  rpc AddFriend(AddFriendRequest) returns (AddFriendResponse);
+  // Retirer un ami
+  rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse);
 }

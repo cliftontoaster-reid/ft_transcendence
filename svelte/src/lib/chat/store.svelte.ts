@@ -7,6 +7,7 @@ import type {
 	MessageEdited
 } from '$lib/proto/dionysus/chat/v1/message_pb';
 import type { UserID } from '$lib/proto/dionysus/user/v1/user_pb';
+import { isUuid, uuidToBytes } from '$lib/uuid';
 
 export interface ChatMessage {
 	id: string;
@@ -38,21 +39,22 @@ function uuidToString(bytes: Uint8Array): string {
 }
 
 function stringToUuid(value: string): Uint8Array | undefined {
+	if (isUuid(value)) return uuidToBytes(value);
 	if (!/^[0-9a-fA-F]+$/.test(value) || value.length % 2 !== 0) return undefined;
 	return Uint8Array.from(value.match(/.{2}/g)?.map((pair) => parseInt(pair, 16)) || []);
+}
+
+function normalizeUserId(value: string): string {
+	const bytes = stringToUuid(value);
+	return bytes ? uuidToString(bytes) : value.toLowerCase();
 }
 
 function userIdToString(userId: UserID | undefined): string {
 	return userId?.value?.value ? uuidToString(userId.value.value) : 'unknown';
 }
 
-function userIdToName(userId: UserID | undefined): string {
-	const id = userIdToString(userId);
-	return id === 'unknown' ? 'Unknown' : `User ${id.slice(0, 8)}`;
-}
-
 function createDMChannelId(userId1: string, userId2: string): string {
-	const sorted = [userId1, userId2].sort();
+	const sorted = [normalizeUserId(userId1), normalizeUserId(userId2)].sort();
 	return `dm:${sorted.join(':')}`;
 }
 
@@ -84,14 +86,37 @@ export class ChatStore {
 		}
 	}
 
+	setKnownUsers(users: KnownUser[]) {
+		this.knownUsers = Object.fromEntries(
+			users.map((user) => {
+				const id = normalizeUserId(user.id);
+				return [id, { ...user, id }];
+			})
+		);
+		for (const [channelId, messages] of Object.entries(this.messagesByChannel)) {
+			this.messagesByChannel[channelId] = messages.map((message) => ({
+				...message,
+				senderName: this.nameForUser(message.senderId)
+			}));
+		}
+	}
+
+	private nameForUser(userId: string): string {
+		if (userId === this.currentUserId) return this.currentUserName;
+		return (
+			this.knownUsers[userId]?.name ??
+			(userId === 'unknown' ? 'Unknown' : `User ${userId.slice(0, 8)}`)
+		);
+	}
+
 	private handleEvent(event: ChatEvent) {
 		switch (event.type) {
 			case 'connected':
 				this.isConnected = true;
 				this.connectionError = null;
-				// Join global channel by default
-				const globalId = new TextEncoder().encode('global');
-				this.client.joinChannel(globalId);
+				this.client.joinChannel(
+					new TextEncoder().encode(this.currentChannelId ?? 'global')
+				);
 				break;
 
 			case 'disconnected':
@@ -141,14 +166,18 @@ export class ChatStore {
 			channelIdBytes.every((b, i) => b === globalBytes[i]);
 		const channelId = isGlobal ? 'global' : new TextDecoder().decode(channelIdBytes);
 		const channelName = snapshot.room.name || 'Unknown';
-		const isDM = channelName.startsWith('dm:');
+		const isDM = channelId.startsWith('dm:');
 
 		// Track users from participants
 		for (const participant of snapshot.room.participant || []) {
 			const participantId = userIdToString(participant.id);
-			const participantName =
-				participant.displayName || participant.username || userIdToName(participant.id);
-			this.knownUsers[participantId] = { id: participantId, name: participantName };
+			const participantName = participant.displayName || participant.username;
+			if (!this.knownUsers[participantId]) {
+				this.knownUsers[participantId] = {
+					id: participantId,
+					name: participantName || this.nameForUser(participantId)
+				};
+			}
 		}
 
 		this.channels[channelId] = {
@@ -168,13 +197,14 @@ export class ChatStore {
 		const messages = snapshot.recentMessages || [];
 		const chatMessages: ChatMessage[] = messages.map((msg) => {
 			const senderId = userIdToString(msg.senderId);
-			// Track known user
-			this.knownUsers[senderId] = { id: senderId, name: userIdToName(msg.senderId) };
+			if (!this.knownUsers[senderId]) {
+				this.knownUsers[senderId] = { id: senderId, name: this.nameForUser(senderId) };
+			}
 
 			return {
 				id: uuidToString(msg.id?.value?.value || new Uint8Array()),
 				senderId,
-				senderName: userIdToName(msg.senderId),
+				senderName: this.nameForUser(senderId),
 				text: msg.message,
 				timestamp: msg.createdAt
 					? new Date(
@@ -210,10 +240,11 @@ export class ChatStore {
 		const channelId = isGlobal ? 'global' : new TextDecoder().decode(channelIdBytes);
 
 		const senderId = userIdToString(msg.senderId);
-		const senderName = userIdToName(msg.senderId);
+		const senderName = this.nameForUser(senderId);
 
-		// Track known user
-		this.knownUsers[senderId] = { id: senderId, name: senderName };
+		if (!this.knownUsers[senderId]) {
+			this.knownUsers[senderId] = { id: senderId, name: senderName };
+		}
 
 		if (!this.messagesByChannel[channelId]) {
 			this.messagesByChannel[channelId] = [];
@@ -222,7 +253,7 @@ export class ChatStore {
 		const chatMessage: ChatMessage = {
 			id: uuidToString(msg.id?.value?.value || new Uint8Array()),
 			senderId,
-			senderName: userIdToName(msg.senderId),
+			senderName,
 			text: msg.message,
 			timestamp: msg.createdAt
 				? new Date(
@@ -285,7 +316,7 @@ export class ChatStore {
 		// Track the user who joined
 		const userId = userIdToString(joined.user.id);
 		const userName =
-			joined.user.displayName || joined.user.username || userIdToName(joined.user.id);
+			joined.user.displayName || joined.user.username || this.nameForUser(userId);
 		this.knownUsers[userId] = { id: userId, name: userName };
 	}
 
@@ -310,6 +341,18 @@ export class ChatStore {
 		if (!this.currentChannelId) return [];
 		return this.messagesByChannel[this.currentChannelId] || [];
 	});
+
+	get currentChannelName(): string {
+		if (!this.currentChannelId) return '';
+		if (!this.currentChannelId.startsWith('dm:')) {
+			return this.channels[this.currentChannelId]?.name ?? '';
+		}
+		const otherUserId = this.currentChannelId
+			.slice(3)
+			.split(':')
+			.find((userId) => userId !== this.currentUserId);
+		return otherUserId ? (this.knownUsers[otherUserId]?.name ?? 'Direct message') : 'Direct message';
+	}
 
 	// Expose currentUserId for components that need it
 	// currentUserId is already a $state property
@@ -339,13 +382,6 @@ export class ChatStore {
 		}
 		// Sort by timestamp descending
 		return channels.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-	});
-
-	// Known users list for contacts sidebar (excluding self)
-	knownUsersList = $derived.by(() => {
-		return Object.values(this.knownUsers)
-			.filter((user) => user.id !== this.currentUserId)
-			.sort((a, b) => a.name.localeCompare(b.name));
 	});
 
 	sendMessage(text: string, repliesTo?: string) {
@@ -386,16 +422,10 @@ export class ChatStore {
 	startDM(userId: string) {
 		// For DM, we create a channel ID using sorted user IDs
 		if (!this.currentUserId) return;
-		const channelId = createDMChannelId(this.currentUserId, userId);
+		const normalizedUserId = normalizeUserId(userId);
+		if (normalizedUserId === this.currentUserId) return;
+		const channelId = createDMChannelId(this.currentUserId, normalizedUserId);
 		this.joinChannel(channelId);
-	}
-
-	// Convenience method to start DM by user name (looks up the user ID)
-	startDMByName(userName: string) {
-		const user = Object.values(this.knownUsers).find((u) => u.name === userName);
-		if (user) {
-			this.startDM(user.id);
-		}
 	}
 
 	disconnect() {

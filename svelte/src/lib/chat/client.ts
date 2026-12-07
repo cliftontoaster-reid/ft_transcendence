@@ -35,6 +35,7 @@ import { RoomIDSchema } from '$lib/proto/dionysus/room/v1/room_pb';
 import type { UUID } from '$lib/proto/dionysus/common/v1/asset_pb';
 import { UUIDSchema } from '$lib/proto/dionysus/common/v1/asset_pb';
 import { create, toBinary, fromBinary } from '@bufbuild/protobuf';
+import { env } from '$env/dynamic/public';
 
 export type ChatEvent =
 	| { type: 'connected' }
@@ -61,7 +62,7 @@ export class ChatClient {
 	private reconnectAttempts = 0;
 	private maxReconnectAttempts = 5;
 
-	constructor(url: string = 'ws://localhost:9001') {
+	constructor(url: string = env.PUBLIC_CHAT_URL ?? 'ws://localhost:9001') {
 		this.url = url;
 	}
 
