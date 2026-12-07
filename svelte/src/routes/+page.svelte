@@ -110,19 +110,19 @@
     </div>
 
     {#if navigating}
-      <p class="feedback" role="status">Loading suggestions...</p>
+      <p class="feedback" role="status">{m.home_loading_suggestions()}</p>
     {:else}
       <RecommendationRow
-        title="For you"
+        title={m.home_for_you()}
         items={data.forYou}
-        emptyMessage="Watch a few titles to get suggestions here."
-        errorMessage={data.forYouError ? 'Suggestions are unavailable right now.' : undefined}
+        emptyMessage={m.home_for_you_empty()}
+        errorMessage={data.forYouError ? m.home_suggestions_unavailable() : undefined}
       />
       <RecommendationRow
-        title="Trending now"
+        title={m.home_trending_title()}
         items={data.trending}
-        emptyMessage="No titles have been watched in the last 30 days."
-        errorMessage={data.trendingError ? 'Trending is unavailable right now.' : undefined}
+        emptyMessage={m.home_trending_empty()}
+        errorMessage={data.trendingError ? m.home_trending_unavailable() : undefined}
       />
     {/if}
   {/if}

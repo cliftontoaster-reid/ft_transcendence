@@ -100,7 +100,7 @@
         >
             {#if data.setupUsername}
                 <input type="hidden" name="setup" value="username" />
-                <p class="intro">Choose a username to finish setting up your account.</p>
+                <p class="intro">{m.profile_setup_username_intro()}</p>
             {/if}
 
             {#if form?.message}
@@ -145,16 +145,16 @@
                 />
             </label>
             <label>
-                Avatar image
+                {m.profile_avatar_image()}
                 <input
                     name="avatar_file"
                     type="file"
                     accept="image/png,image/jpeg,image/gif,image/webp"
                 />
-                <span class="hint">PNG, JPEG, GIF or WebP (max 5 MB). A file replaces the URL.</span>
+                <span class="hint">{m.profile_image_file_hint()}</span>
             </label>
             <label>
-                Banner URL
+                {m.profile_banner_url()}
                 <input
                     name="banner_url"
                     maxlength="2048"
@@ -164,7 +164,7 @@
                 />
             </label>
             <label>
-                Banner image
+                {m.profile_banner_image()}
                 <input
                     name="banner_file"
                     type="file"
@@ -172,7 +172,7 @@
                     bind:this={bannerFileInput}
                     onchange={onBannerFileChange}
                 />
-                <span class="hint">Choose either a URL or an image file, not both.</span>
+                <span class="hint">{m.profile_banner_source_hint()}</span>
             </label>
             <label>
                 Bio
