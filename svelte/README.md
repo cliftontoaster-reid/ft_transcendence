@@ -33,8 +33,10 @@ bun run dev
 
 Start the services from `example/` with `docker compose up --build`. In Discord's
 application settings, register `http://localhost:8000/auth/callback` as the redirect URI.
-Set `PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` so a successful login
-returns to the Svelte dev server.
+The checked-in `example/oidc.toml` redirects successful logins to the Docker app at
+`http://localhost:3000/`. When using the Svelte dev server instead, set
+`PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` and change
+`post_login_redirect` in `example/oidc.toml` to `http://localhost:5173/`.
 
 ## Building
 

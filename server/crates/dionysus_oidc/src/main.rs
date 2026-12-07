@@ -108,6 +108,8 @@ struct AuthState {
   connection: Mutex<PgConnection>,
 }
 
+struct PostLoginRedirect(String);
+
 fn auth_error(message: &str) -> Json<serde_json::Value> {
   Json(serde_json::json!({ "message": message }))
 }
@@ -412,6 +414,7 @@ async fn handle_openid_callback(
   cookies: &CookieJar<'_>,
   service: &State<LoginUrlService>,
   state: &State<AuthState>,
+  post_login_redirect: &State<PostLoginRedirect>,
 ) -> Result<Redirect, Status> {
   let callback = CallbackRequest {
     code: query.code,
@@ -435,9 +438,7 @@ async fn handle_openid_callback(
   })?;
   set_session(cookies, &mut connection, user_id)?;
 
-  Ok(Redirect::to(
-    env::var("PUBLIC_APP_URL").unwrap_or_else(|_| "http://localhost:5173/".to_string()),
-  ))
+  Ok(Redirect::to(post_login_redirect.0.clone()))
 }
 
 fn login_error_status(error: LoginUrlError) -> Status {
@@ -497,6 +498,12 @@ fn load_config() -> Result<OidcConfig, Box<dyn std::error::Error>> {
 #[rocket::launch]
 async fn rocket() -> Rocket<Build> {
   let config = load_config().expect("failed to load OIDC_CONFIG");
+  let post_login_redirect = config
+    .post_login_redirect
+    .as_ref()
+    .map(ToString::to_string)
+    .or_else(|| env::var("PUBLIC_APP_URL").ok())
+    .unwrap_or_else(|| "http://localhost:5173/".to_string());
   let redis_url = env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379/".to_string());
   let redis = redis::Client::open(redis_url).expect("invalid REDIS_URL");
   let service = LoginUrlService::new(config, redis);
@@ -506,6 +513,7 @@ async fn rocket() -> Rocket<Build> {
   rocket::build()
     .attach(Cors)
     .manage(service)
+    .manage(PostLoginRedirect(post_login_redirect))
     .manage(AuthState {
       connection: Mutex::new(connection),
     })
