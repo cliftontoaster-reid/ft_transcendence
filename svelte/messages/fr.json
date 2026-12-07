@@ -107,6 +107,8 @@
 	"profile_edit_avatar_url": "URL de l'avatar",
 	"profile_edit_bio": "Bio",
 	"profile_edit_save": "Enregistrer",
+	"profile_logout": "Se déconnecter",
+	"profile_logout_error": "La déconnexion a échoué. Veuillez réessayer.",
 	"watchroom_page_title_suffix": "Lecture",
 	"watchroom_back_to_catalog": "Retour au catalogue",
 	"watchroom_chat_sidebar_label": "Chat de la watch room",
