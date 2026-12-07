@@ -10,6 +10,7 @@ import {
 	type ProfileImageKind
 } from '$lib/server/profile-image';
 import { uuidToBytes } from '$lib/uuid';
+import * as m from '$lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 async function discardUploadedImages(
@@ -64,16 +65,16 @@ export const actions: Actions = {
 		};
 		const setupUsername = data.get('setup') === 'username';
 		if (setupUsername && !values.username) {
-			return fail(400, { message: 'A username is required.', values });
+			return fail(400, { message: m.profile_error_username_required(), values });
 		}
 
 		const avatarFile = data.get('avatar_file');
 		const bannerFile = data.get('banner_file');
 		if (typeof avatarFile === 'string' || typeof bannerFile === 'string') {
-			return fail(400, { message: 'Choose valid image files to upload.', values });
+			return fail(400, { message: m.profile_error_invalid_image_file(), values });
 		}
 		if (bannerFile && bannerFile.size > 0 && values.banner_url) {
-			return fail(400, { message: 'Choose either a banner URL or an image file, not both.', values });
+			return fail(400, { message: m.profile_error_banner_source_conflict(), values });
 		}
 
 		let uploadedAvatarUrl: string | undefined;
@@ -118,10 +119,10 @@ export const actions: Actions = {
 			await discardUploadedImages(uploadedImages, locals.userId);
 			if (e instanceof ConnectError) {
 				if (e.code === Code.AlreadyExists) {
-					return fail(409, { message: 'This username is already taken.', values });
+					return fail(409, { message: m.profile_error_username_taken(), values });
 				}
 				if (e.code === Code.InvalidArgument) {
-					return fail(400, { message: e.rawMessage, values });
+					return fail(400, { message: m.profile_error_invalid_profile(), values });
 				}
 				console.error('UserService.UpdateProfile failed', e);
 				error(502, 'User service unavailable');

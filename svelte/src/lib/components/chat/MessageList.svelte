@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import type { ChatMessage as ChatMessageData } from '$lib/chat/store.svelte';
 	import ChatMessage from './ChatMessage.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let {
 		messages,
@@ -90,9 +91,9 @@
 <div class="chat-messages" aria-live="polite" role="log" bind:this={messagesElement}>
 	{#if messages.length === 0}
 		<p class="empty-chat">
-			{isDirectMessage && channelName !== 'Chat général'
-				? `Commencez une conversation avec ${channelName}.`
-				: 'Aucun message pour le moment.'}
+			{isDirectMessage && channelName !== m.chat_general_channel_name()
+				? m.chat_empty_dm({ channel: channelName })
+				: m.chat_empty_general()}
 		</p>
 	{:else}
 		{#each messages.filter((message) => !message.repliesTo) as message (message.id)}
@@ -120,7 +121,7 @@
 									type="button"
 									class="emoji-pill"
 									class:reacted={hasUserReacted(message.id, emoji)}
-									aria-label={`Réagir avec ${emoji} (${count})`}
+									aria-label={m.chat_reaction_label({ emoji, count })}
 									onfocus={() => (hoveredReaction = { messageId: message.id, emoji })}
 									onblur={() => (hoveredReaction = null)}
 									onclick={() =>
@@ -134,7 +135,7 @@
 
 								{#if hoveredReaction?.messageId === message.id && hoveredReaction?.emoji === emoji}
 									<div class="reaction-popover" role="tooltip">
-										<span class="popover-title">{emoji} réagi par :</span>
+										<span class="popover-title">{m.chat_reaction_users({ emoji })}</span>
 										<ul>
 											{#each getUsersForReaction(message.id, emoji) as senderName}
 												<li>{senderName}</li>
@@ -150,8 +151,8 @@
 				{#if getTextReplies(message.id).length > 0}
 					<div class="replies" class:own={message.isOwn} class:other={!message.isOwn}>
 						{#each getTextReplies(message.id) as reply (reply.id)}
-							<div class="reply" title={`Réponse de ${reply.senderName}`}>
-								<span class="reply-sender">{reply.senderName} :</span>
+							<div class="reply" title={m.chat_reply_title_from({ name: reply.senderName })}>
+								<span class="reply-sender">{m.chat_reply_sender({ name: reply.senderName })}</span>
 								{reply.text}
 							</div>
 						{/each}

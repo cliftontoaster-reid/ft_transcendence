@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import * as m from '$lib/paraglide/messages.js';
 
   let {
     slug,
@@ -45,7 +46,7 @@
 <a
   class="color-card"
   href={colorUrl}
-  aria-label={`View summary for ${title}`}
+  aria-label={m.colors_view_summary({ title })}
   draggable="false"
   onpointerdown={handlePointerDown}
   onclick={handleClick}

@@ -85,7 +85,7 @@
 
 <!-- Navbar -->
 <header class="site-header">
-	<nav class="nav-container" aria-label="Navigation principale">
+	<nav class="nav-container" aria-label={m.nav_main_label({}, { locale: activeLocale })}>
 		<a
 			href={resolve(localizeHref('/') as Pathname)}
 			class="logo"
@@ -158,7 +158,9 @@
 		<button
 			type="button"
 			class="mobile-menu-btn"
-			aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+			aria-label={mobileMenuOpen
+				? m.nav_close_mobile_menu({}, { locale: activeLocale })
+				: m.nav_open_mobile_menu({}, { locale: activeLocale })}
 			aria-expanded={mobileMenuOpen}
 			aria-controls="mobile-nav-drawer"
 			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}

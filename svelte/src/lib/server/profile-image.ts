@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { error } from '@sveltejs/kit';
 import { isUuid } from '$lib/uuid';
+import * as m from '$lib/paraglide/messages.js';
 
 export const MAX_PROFILE_IMAGE_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -115,13 +116,13 @@ export async function saveProfileImage(
 	kind: ProfileImageKind
 ): Promise<string> {
 	if (file.size > MAX_PROFILE_IMAGE_FILE_SIZE) {
-		throw new ProfileImageFileError('Image file must be 5 MB or smaller.');
+		throw new ProfileImageFileError(m.profile_error_image_too_large());
 	}
 
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	const format = detectProfileImageFormat(bytes);
 	if (!format) {
-		throw new ProfileImageFileError('Choose a valid PNG, JPEG, GIF, or WebP image.');
+		throw new ProfileImageFileError(m.profile_error_invalid_image_file());
 	}
 
 	const directory = userProfileImageDirectory(userId, kind);
