@@ -15,6 +15,7 @@
 	import MessageList from './MessageList.svelte';
 	import MessageComposer from './MessageComposer.svelte';
 	import * as m from '$lib/paraglide/messages.js';
+	import { uuidToBytes } from '$lib/uuid';
 	// onMount et onDestroy sont des fonctions du cycle de vie de Svelte qui permettent d'exécuter du code
 	//  lorsque le composant est monté ou détruit.
 	import { onMount, onDestroy } from 'svelte';
@@ -41,17 +42,22 @@
 
 	let replyTo = $state<{ id: string; senderName: string; text: string } | null>(null);
 
+	interface Friend {
+		id: string;
+		username: string;
+		displayName: string;
+	}
+
 	function startReply(msg: { id: string; senderName: string; text: string }) {
 		replyTo = { id: msg.id, senderName: msg.senderName, text: msg.text };
 	}
 
 	// Derived state from store
 	const messages = $derived(chatStore.currentMessages);
-	const knownUsers = $derived(chatStore.knownUsersList);
 	const currentChannelName = $derived(
 		chatStore.currentChannelId === 'global'
 			? m.chat_general_channel_name()
-			: chatStore.currentChannelId?.replace('dm:', '') || m.chat_general_channel_name()
+			: chatStore.currentChannelName || m.chat_general_channel_name()
 	);
 	const isDM = $derived(chatStore.currentChannelId?.startsWith('dm:') ?? false);
 	const isConnected = $derived(chatStore.isConnected);
@@ -60,13 +66,23 @@
 	async function initChat() {
 		if (isInitialized) return;
 
-		// Generate a user ID (in real app, this would come from auth)
-		const userId = crypto.getRandomValues(new Uint8Array(16));
-		userId[6] = (userId[6] & 0x0f) | 0x40;
-		userId[8] = (userId[8] & 0x3f) | 0x80;
-
 		try {
-			await chatStore.connect(userId, 'demo-token', m.chat_me_name());
+			const response = await fetch('/api/chat/identity');
+			const identity = (await response.json().catch(() => null)) as
+				| { userId?: unknown; displayName?: unknown; message?: unknown }
+				| null;
+			if (!response.ok || !identity || typeof identity.userId !== 'string') {
+				throw new Error(
+					identity?.message && typeof identity.message === 'string'
+						? identity.message
+						: 'Sign in to use chat.'
+				);
+			}
+			const displayName =
+				typeof identity.displayName === 'string' && identity.displayName.trim()
+					? identity.displayName
+					: m.chat_me_name();
+			await chatStore.connect(uuidToBytes(identity.userId), '', displayName);
 			isInitialized = true;
 
 			// If we have a direct message contact, start DM
@@ -74,8 +90,18 @@
 				chatStore.startDM(directMessageContact);
 			}
 		} catch (e) {
+			chatStore.connectionError = e instanceof Error ? e.message : 'Chat connection failed.';
 			console.error('Failed to connect to chat:', e);
 		}
+	}
+
+	function handleFriendsChanged(friends: Friend[]) {
+		chatStore.setKnownUsers(
+			friends.map((friend) => ({
+				id: friend.id,
+				name: friend.displayName || friend.username
+			}))
+		);
 	}
 
 	// Functions to handle chat actions
@@ -126,7 +152,7 @@
 	// Effect for directMessageContact prop changes
 	$effect(() => {
 		if (directMessageContact && isInitialized) {
-			chatStore.startDMByName(directMessageContact);
+			chatStore.startDM(directMessageContact);
 		} else if (!directMessageContact && isInitialized && isDM) {
 			chatStore.switchToGlobalChat();
 		}
@@ -168,6 +194,9 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
 			{/if}
 			<h3>{currentChannelName}</h3>
 		</div>
+		{#if chatStore.connectionError}
+			<p class="chat-error" role="status">{chatStore.connectionError}</p>
+		{/if}
 
 		<MessageList
 			{messages}
@@ -192,7 +221,11 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
 		/>
 	</section>
 
-	<ContactsSidebar embedded {knownUsers} onDirectMessage={handleDirectMessage} />
+	<ContactsSidebar
+		embedded
+		onDirectMessage={handleDirectMessage}
+		onFriendsChange={handleFriendsChanged}
+	/>
 </div>
 
 <style>
@@ -230,6 +263,12 @@ La barre latérale des contacts affiche les utilisateurs connus et permet de dé
     .chat-header h3 {
         margin: 0;
         font-size: 1rem;
+    }
+
+    .chat-error {
+        margin: 0 1rem 0.5rem;
+        color: #fca5a5;
+        font-size: 0.8rem;
     }
 
     .back-button {

@@ -2,10 +2,10 @@ use std::{collections::HashSet, sync::Mutex};
 
 use diesel::{PgConnection, result::Error as DieselError};
 use dionysus_db::{
-  create_user, find_user, find_user_by_username, find_users_by_ids, is_username_conflict,
-  list_user_friends,
+  add_user_friend, create_user, find_user, find_user_by_username, find_users_by_ids,
+  is_username_conflict, list_user_friends,
   models::{NewUser, User, UserProfileChanges},
-  update_user_profile, username_exists, validate_profile,
+  remove_user_friend, update_user_profile, username_exists, validate_profile,
 };
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
@@ -13,12 +13,12 @@ use uuid::Uuid;
 use dionysus_proto::dionysus::{
   common::v1::Uuid as ProtoUuid,
   user::v1::{
-    AgeBracket, BatchGetProfilesRequest, BatchGetProfilesResponse,
-    CheckUsernameAvailabilityRequest, CheckUsernameAvailabilityResponse, CreateProfileRequest,
-    CreateProfileResponse, GetFriendListRequest, GetFriendListResponse,
+    AddFriendRequest, AddFriendResponse, AgeBracket, BatchGetProfilesRequest,
+    BatchGetProfilesResponse, CheckUsernameAvailabilityRequest, CheckUsernameAvailabilityResponse,
+    CreateProfileRequest, CreateProfileResponse, GetFriendListRequest, GetFriendListResponse,
     GetProfileByUsernameRequest, GetProfileByUsernameResponse, GetProfileRequest,
-    GetProfileResponse, UpdateProfileRequest, UpdateProfileResponse, User as ProtoUser, UserId,
-    user_service_server::UserService,
+    GetProfileResponse, RemoveFriendRequest, RemoveFriendResponse, UpdateProfileRequest,
+    UpdateProfileResponse, User as ProtoUser, UserId, user_service_server::UserService,
   },
 };
 
@@ -270,7 +270,13 @@ impl UserService for UserServiceImpl {
     &self,
     request: Request<GetFriendListRequest>,
   ) -> Result<Response<GetFriendListResponse>, Status> {
-    let user_id = Self::id_from_proto(request.into_inner().user_id, "user_id")?;
+    let user_id = Self::request_user_id(&request)?;
+    let requested_user_id = Self::id_from_proto(request.into_inner().user_id, "user_id")?;
+    if requested_user_id != user_id {
+      return Err(Status::permission_denied(
+        "friend list is only available to the authenticated user",
+      ));
+    }
     let mut connection = self
       .connection
       .lock()
@@ -279,5 +285,55 @@ impl UserService for UserServiceImpl {
     Ok(Response::new(GetFriendListResponse {
       friends: friends.into_iter().map(Self::to_proto).collect(),
     }))
+  }
+
+  async fn add_friend(
+    &self,
+    request: Request<AddFriendRequest>,
+  ) -> Result<Response<AddFriendResponse>, Status> {
+    let user_id = Self::request_user_id(&request)?;
+    let username = request.into_inner().username.trim().to_owned();
+    Self::require_username(&username)?;
+
+    let mut connection = self
+      .connection
+      .lock()
+      .map_err(|_| Status::internal("database connection lock poisoned"))?;
+    let friend = find_user_by_username(&mut connection, &username)
+      .map_err(Self::database_error)?
+      .ok_or_else(|| Status::not_found("user not found"))?;
+    if friend.id == user_id {
+      return Err(Status::invalid_argument(
+        "you cannot add yourself as a friend",
+      ));
+    }
+    if friend.disabled {
+      return Err(Status::not_found("user not found"));
+    }
+    add_user_friend(&mut connection, user_id, friend.id).map_err(Self::database_error)?;
+
+    Ok(Response::new(AddFriendResponse {
+      friend: Some(Self::to_proto(friend)),
+    }))
+  }
+
+  async fn remove_friend(
+    &self,
+    request: Request<RemoveFriendRequest>,
+  ) -> Result<Response<RemoveFriendResponse>, Status> {
+    let user_id = Self::request_user_id(&request)?;
+    let friend_id = Self::id_from_proto(request.into_inner().friend_id, "friend_id")?;
+    if friend_id == user_id {
+      return Err(Status::invalid_argument(
+        "you cannot remove yourself as a friend",
+      ));
+    }
+
+    let mut connection = self
+      .connection
+      .lock()
+      .map_err(|_| Status::internal("database connection lock poisoned"))?;
+    remove_user_friend(&mut connection, user_id, friend_id).map_err(Self::database_error)?;
+    Ok(Response::new(RemoveFriendResponse {}))
   }
 }

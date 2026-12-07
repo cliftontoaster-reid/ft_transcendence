@@ -50,6 +50,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       REDIS_URL: redis://redis:6379/0
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000/}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8000
       OIDC_CONFIG: /etc/dionysus/oidc.toml
@@ -81,6 +82,22 @@ services:
     networks:
       - dionysus
 
+  chat:
+    build:
+      context: ..
+      dockerfile: chat.Dockerfile
+    restart: unless-stopped
+    environment:
+      AUTH_SERVICE_URL: http://oidc:8000
+      CHAT_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "127.0.0.1:9001:9001"
+    depends_on:
+      oidc:
+        condition: service_healthy
+    networks:
+      - dionysus
+
   recommendation:
     build:
       context: ..
@@ -105,6 +122,7 @@ services:
       PUBLIC_AUTH_URL: http://localhost:8000
       PUBLIC_API_URL: http://oidc:8000
       PUBLIC_AUTH_CALLBACK_URL: http://localhost:8000/auth/callback
+      PUBLIC_CHAT_URL: ws://localhost:9001
       USER_SERVICE_URL: http://user:50052
       AVATAR_UPLOAD_DIR: /app/uploads
       BODY_SIZE_LIMIT: 12M
@@ -120,6 +138,8 @@ services:
         condition: service_started
       recommendation:
         condition: service_healthy
+      chat:
+        condition: service_started
     networks:
       - dionysus
 
