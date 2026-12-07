@@ -474,6 +474,12 @@
   }
 }
 
+.chat-container > .contacts-sidebar.has-active-contact {
+  position: relative;
+  z-index: 2;
+  overflow: visible !important;
+}
+
 .watch-layout.contacts-hidden .chat-container aside,
 .fullscreen-chat-overlay.contacts-hidden .chat-container aside {
   transform: translateX(100%);
