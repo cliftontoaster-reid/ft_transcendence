@@ -161,7 +161,7 @@
   <ContactActivity contact={activityContact} onClose={() => (activityContact = null)} />
 {/if}
 
-<aside class="contacts-sidebar" class:embedded>
+<aside class="contacts-sidebar" class:embedded class:has-active-contact={activeContact !== null}>
   <section class="contacts-panel" aria-label={m.contacts_panel_label()}>
     <div class="contacts-heading">
       <h2>{m.contacts_title()}</h2>
