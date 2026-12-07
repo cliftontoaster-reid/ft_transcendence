@@ -35,6 +35,11 @@
 	import { Menu, Close } from '@material-symbols-svg/svelte/rounded';
 
 	let { children, data } = $props();
+	const localeNames: Record<(typeof locales)[number], string> = {
+		en: 'English',
+		es: 'Español',
+		fr: 'Français'
+	};
 	const searchQuery: SearchQueryState = $state({ value: '' });
 	setContext(SEARCH_QUERY_CONTEXT, searchQuery);
 
@@ -129,6 +134,7 @@
 								href={resolve(localizeHref(page.url.pathname, { locale }) as Pathname)}
 								role="menuitem"
 								class="dropdown-item"
+								class:active={activeLocale === locale}
 								onclick={(event) => {
 									event.preventDefault();
 									activeLocale = locale;
@@ -137,7 +143,7 @@
 									goto(resolve(localizeHref(page.url.pathname, { locale }) as Pathname));
 								}}
 							>
-								{locale}
+								{localeNames[locale]}
 							</a>
 						{/each}
 					</div>
@@ -218,7 +224,7 @@
 								goto(resolve(localizeHref(page.url.pathname, { locale }) as Pathname));
 							}}
 						>
-							{locale}
+							{localeNames[locale]}
 						</a>
 					{/each}
 				</div>
@@ -411,38 +417,53 @@
 		position: absolute;
 		top: calc(100% + 0.5rem);
 		right: 0;
-		min-width: 150px;
-		padding: 0.4rem;
-		border-radius: 0.6rem;
+		min-width: 130px;
+		max-width: 170px;
+		padding: 0.5rem;
+		border-radius: 0.75rem;
 		background: #141416;
 		border: 1px solid rgb(255 173 92 / 35%);
 		box-shadow: 0 10px 28px rgb(0 0 0 / 65%);
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
+		gap: 0.3rem;
 		z-index: 1100;
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 	}
 
 	.dropdown-title {
-		padding: 0.25rem 0.6rem;
-		font-size: 0.72rem;
+		padding: 0.35rem 0.6rem 0.45rem;
+		font-size: 0.85rem;
+		font-weight: 700;
 		letter-spacing: 0.06em;
 		color: #a1a1aa;
 		font-family: 'Hanken Grotesk', sans-serif;
+		text-align: center;
 	}
 
 	.dropdown-item {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.4rem;
 		padding: 0.45rem 0.6rem;
 		border-radius: 0.4rem;
 		font-size: 0.9rem;
 		color: #ffad5c;
 		font-family: 'Hanken Grotesk', sans-serif;
+		text-align: center;
+		transition: background-color 0.2s ease, color 0.2s ease;
 	}
 
 	.dropdown-item:hover,
 	.dropdown-item:focus-visible {
 		background: rgb(255 122 26 / 14%);
+	}
+
+	.dropdown-item.active {
+		background: rgb(255 122 26 / 22%);
+		color: #ffffff;
+		font-weight: 600;
 	}
 
 	/* Caché sur desktop */
@@ -552,11 +573,16 @@
 		.mobile-lang-list {
 			display: flex;
 			flex-wrap: wrap;
+			justify-content: center;
 			gap: 0.4rem;
 			padding: 0.25rem 0.6rem 0.4rem;
 		}
 
 		.mobile-lang-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 6rem;
 			padding: 0.35rem 0.7rem;
 			border-radius: 0.45rem;
 			border: 1px solid rgb(255 173 92 / 35%);
@@ -564,6 +590,7 @@
 			text-decoration: none;
 			font-size: 0.85rem;
 			font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+			text-align: center;
 		}
 
 		.mobile-lang-btn.active {
