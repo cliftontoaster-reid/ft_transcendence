@@ -3,9 +3,7 @@ import { env } from '$env/dynamic/public';
 const authUrl = (env.PUBLIC_AUTH_URL ?? '').replace(/\/$/, '');
 
 export function providerLoginUrl(provider: 'google' | 'discord'): string {
-	const callback = env.PUBLIC_AUTH_CALLBACK_URL ?? 'http://localhost:8000/auth/callback';
-	const params = new URLSearchParams({ redirect_uri: callback });
-	return `${authUrl}/auth/login/${provider}?${params.toString()}`;
+	return `/api/auth/login/${provider}`;
 }
 
 export async function logout(): Promise<void> {

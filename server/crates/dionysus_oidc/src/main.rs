@@ -108,6 +108,8 @@ struct AuthState {
   connection: Mutex<PgConnection>,
 }
 
+struct PostLoginRedirect(String);
+
 fn auth_error(message: &str) -> Json<serde_json::Value> {
   Json(serde_json::json!({ "message": message }))
 }
@@ -406,12 +408,26 @@ pub async fn generate_openid_url(
   Ok(Redirect::to(request.authorization_url.to_string()))
 }
 
+fn login_failure_url(post_login_redirect: &str) -> String {
+  let mut target = Url::parse(post_login_redirect)
+    .unwrap_or_else(|_| Url::parse("http://localhost:3000/").expect("fallback login URL is valid"));
+  target.set_path("/login");
+  target.set_query(Some("authError=failed"));
+  target.set_fragment(None);
+  target.to_string()
+}
+
+fn login_failure_redirect(post_login_redirect: &str) -> Redirect {
+  Redirect::to(login_failure_url(post_login_redirect))
+}
+
 #[rocket::get("/auth/callback?<query..>")]
 async fn handle_openid_callback(
   query: CallbackQuery,
   cookies: &CookieJar<'_>,
   service: &State<LoginUrlService>,
   state: &State<AuthState>,
+  post_login_redirect: &State<PostLoginRedirect>,
 ) -> Result<Redirect, Status> {
   let callback = CallbackRequest {
     code: query.code,
@@ -420,24 +436,37 @@ async fn handle_openid_callback(
     error_description: query.error_description,
   };
 
-  let authenticated_user = service
-    .handle_callback(callback)
-    .await
-    .map_err(callback_error_status)?;
+  let authenticated_user = match service.handle_callback(callback).await {
+    Ok(user) => user,
+    Err(error) => {
+      tracing::warn!(?error, "OIDC login callback failed");
+      return Ok(login_failure_redirect(&post_login_redirect.0));
+    }
+  };
 
-  let mut connection = state
-    .connection
-    .lock()
-    .map_err(|_| Status::InternalServerError)?;
-  let user_id = find_or_create_oidc_user(&mut connection, &authenticated_user).map_err(|error| {
-    tracing::error!(?error, provider = %authenticated_user.provider, "could not resolve OIDC user");
-    Status::InternalServerError
-  })?;
-  set_session(cookies, &mut connection, user_id)?;
+  let mut connection = match state.connection.lock() {
+    Ok(connection) => connection,
+    Err(error) => {
+      tracing::error!(
+        ?error,
+        "auth database connection unavailable during OIDC callback"
+      );
+      return Ok(login_failure_redirect(&post_login_redirect.0));
+    }
+  };
+  let user_id = match find_or_create_oidc_user(&mut connection, &authenticated_user) {
+    Ok(user_id) => user_id,
+    Err(error) => {
+      tracing::error!(?error, provider = %authenticated_user.provider, "could not resolve OIDC user");
+      return Ok(login_failure_redirect(&post_login_redirect.0));
+    }
+  };
+  if let Err(error) = set_session(cookies, &mut connection, user_id) {
+    tracing::error!(?error, "could not create OIDC session");
+    return Ok(login_failure_redirect(&post_login_redirect.0));
+  }
 
-  Ok(Redirect::to(
-    env::var("PUBLIC_APP_URL").unwrap_or_else(|_| "http://localhost:5173/".to_string()),
-  ))
+  Ok(Redirect::to(post_login_redirect.0.clone()))
 }
 
 fn login_error_status(error: LoginUrlError) -> Status {
@@ -463,29 +492,6 @@ fn login_error_status(error: LoginUrlError) -> Status {
   }
 }
 
-fn callback_error_status(error: LoginUrlError) -> Status {
-  match error {
-    LoginUrlError::MissingCallbackState
-    | LoginUrlError::MissingAuthorizationCode
-    | LoginUrlError::Provider(_)
-    | LoginUrlError::MissingLoginTransaction
-    | LoginUrlError::StateMismatch
-    | LoginUrlError::MissingIdToken
-    | LoginUrlError::IdTokenVerification(_) => Status::BadRequest,
-    LoginUrlError::UnknownProvider(_)
-    | LoginUrlError::InvalidIssuer(_)
-    | LoginUrlError::Secret(_)
-    | LoginUrlError::Discovery(_)
-    | LoginUrlError::Redis(_)
-    | LoginUrlError::Serialization(_)
-    | LoginUrlError::TokenExchange(_) => Status::InternalServerError,
-    LoginUrlError::MissingRedirectUri(_)
-    | LoginUrlError::AmbiguousRedirectUri(_)
-    | LoginUrlError::MissingOpenidScope(_)
-    | LoginUrlError::InvalidRedirectUri { .. } => Status::BadRequest,
-  }
-}
-
 fn load_config() -> Result<OidcConfig, Box<dyn std::error::Error>> {
   let path = env::var_os("OIDC_CONFIG")
     .map(PathBuf::from)
@@ -497,6 +503,12 @@ fn load_config() -> Result<OidcConfig, Box<dyn std::error::Error>> {
 #[rocket::launch]
 async fn rocket() -> Rocket<Build> {
   let config = load_config().expect("failed to load OIDC_CONFIG");
+  let post_login_redirect = config
+    .post_login_redirect
+    .as_ref()
+    .map(ToString::to_string)
+    .or_else(|| env::var("PUBLIC_APP_URL").ok())
+    .unwrap_or_else(|| "http://localhost:5173/".to_string());
   let redis_url = env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379/".to_string());
   let redis = redis::Client::open(redis_url).expect("invalid REDIS_URL");
   let service = LoginUrlService::new(config, redis);
@@ -506,6 +518,7 @@ async fn rocket() -> Rocket<Build> {
   rocket::build()
     .attach(Cors)
     .manage(service)
+    .manage(PostLoginRedirect(post_login_redirect))
     .manage(AuthState {
       connection: Mutex::new(connection),
     })
@@ -520,4 +533,25 @@ async fn rocket() -> Rocket<Build> {
         current_session
       ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::login_failure_url;
+
+  #[test]
+  fn login_failure_returns_to_the_app_login_page_with_feedback() {
+    assert_eq!(
+      login_failure_url("https://app.example.test/"),
+      "https://app.example.test/login?authError=failed"
+    );
+  }
+
+  #[test]
+  fn invalid_app_url_uses_the_local_login_page() {
+    assert_eq!(
+      login_failure_url("not a url"),
+      "http://localhost:3000/login?authError=failed"
+    );
+  }
 }

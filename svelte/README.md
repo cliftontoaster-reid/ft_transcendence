@@ -33,8 +33,18 @@ bun run dev
 
 Start the services from `example/` with `docker compose up --build`. In Discord's
 application settings, register `http://localhost:8000/auth/callback` as the redirect URI.
-Set `PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` so a successful login
-returns to the Svelte dev server.
+The checked-in `example/oidc.toml` redirects successful logins to the Docker app at
+`http://localhost:3000/`. When using the Svelte dev server instead, set
+`PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` and change
+`post_login_redirect` in `example/oidc.toml` to `http://localhost:5173/`.
+
+## User interaction
+
+After signing in, use the chat sidebar to add friends by username, open their
+profiles, or start a direct conversation. Friend relationships are stored by
+the user service; chat messages are currently held in memory by the chat service
+and are cleared when it restarts. When changing the web app's origin, update
+`CHAT_ALLOWED_ORIGINS` and `PUBLIC_CHAT_URL` for the chat and web services.
 
 ## Building
 

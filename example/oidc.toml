@@ -1,5 +1,6 @@
 [oidc]
 default = "discord"
+post_login_redirect = "http://localhost:3000/"
 
 [oidc.provider.discord]
 issuer_url = "https://discord.com"

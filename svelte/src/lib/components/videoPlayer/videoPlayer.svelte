@@ -1,4 +1,6 @@
 <script lang="ts">
+  import * as m from '$lib/paraglide/messages.js';
+
   // --- LES PROPS (Données envoyées par la page parent) ---
   // En Svelte 5, on utilise $props() pour déclarer les valeurs entrantes.
   let { 
@@ -11,17 +13,28 @@
   // $state() indique à Svelte que ces variables vont changer au clic/action.
   let videoRef = $state<HTMLVideoElement | null>(null);
   let isPlaying = $state(false);
+  let playbackError = $state('');
 
   // --- LES FONCTIONS ---
-  function togglePlay() {
+  async function togglePlay() {
     if (!videoRef) return;
 
-    if (isPlaying) {
+    if (!videoRef.paused) {
       videoRef.pause();
-    } else {
-      videoRef.play();
+      return;
     }
-    isPlaying = !isPlaying;
+
+    playbackError = '';
+    try {
+      await videoRef.play();
+    } catch (error) {
+      console.error('Video playback failed', error);
+      playbackError = m.watchroom_video_error();
+    }
+  }
+
+  function handleVideoError() {
+    playbackError = m.watchroom_video_error();
   }
 </script>
 
@@ -35,6 +48,9 @@
     {src} 
     {poster}
     onclick={togglePlay}
+    onplay={() => (isPlaying = true)}
+    onpause={() => (isPlaying = false)}
+    onerror={handleVideoError}
   >
     <track kind="captions" />
   </video>
@@ -49,6 +65,9 @@
     <button type="button" class="play-btn" onclick={togglePlay}>
       {isPlaying ? '❚❚' : '▶'}
     </button>
+    {#if playbackError}
+      <p class="playback-error" role="alert">{playbackError}</p>
+    {/if}
   </div>
 </div>
 
@@ -101,6 +120,16 @@
     font-family: sans-serif;
     font-size: 1rem;
     align-self: flex-start;
+  }
+
+  .playback-error {
+    margin: 0;
+    padding: 0.6rem 0.8rem;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 75%);
+    color: #fff;
+    font-size: 0.85rem;
+    text-align: center;
   }
 
   .play-btn {

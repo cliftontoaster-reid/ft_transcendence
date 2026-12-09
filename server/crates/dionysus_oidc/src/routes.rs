@@ -36,11 +36,34 @@ pub struct CallbackQuery {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionResponse {
   pub user_id: Uuid,
   pub session_id: Uuid,
   pub active_profile_id: Option<Uuid>,
   pub expires_at: DateTime<Utc>,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::SessionResponse;
+  use chrono::Utc;
+  use uuid::Uuid;
+
+  #[test]
+  fn session_response_uses_camel_case_for_the_web_client() {
+    let response = SessionResponse {
+      user_id: Uuid::nil(),
+      session_id: Uuid::nil(),
+      active_profile_id: None,
+      expires_at: Utc::now(),
+    };
+
+    let json = serde_json::to_value(response).unwrap();
+
+    assert!(json.get("userId").is_some());
+    assert!(json.get("user_id").is_none());
+  }
 }
 
 #[derive(Debug, Serialize)]
