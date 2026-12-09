@@ -3,6 +3,7 @@
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
   import '$lib/components/chat/css/watch-room.scss';
+  import * as m from '$lib/paraglide/messages.js';
 
   let { data }: { data: PageData } = $props();
 
@@ -10,6 +11,7 @@
   let playerContainer: HTMLDivElement;
   let chatOverlay: HTMLDivElement;
   let isFullscreen = $state(false);
+  let fullscreenError = $state('');
   let showOverlayChat = $state(false);
 
   // Active speaker state (set to { name: currentSpeakerName } when someone speaks, or null when silent)
@@ -30,13 +32,17 @@
   let mouseTimer: ReturnType<typeof setTimeout> | undefined;
   let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function toggleFullscreen() {
-    if (!document.fullscreenElement) {
-      playerContainer.requestFullscreen().catch((err) => {
-        console.error(`Fullscreen error: ${err.message}`);
-      });
-    } else {
-      document.exitFullscreen();
+  async function toggleFullscreen() {
+    fullscreenError = '';
+    try {
+      if (!document.fullscreenElement) {
+        await playerContainer.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      console.error('Fullscreen action failed', error);
+      fullscreenError = m.watchroom_fullscreen_error();
     }
   }
 
@@ -196,6 +202,9 @@
       <div class="film-info">
         <h2>{data.film.title}</h2>
       </div>
+      {#if fullscreenError}
+        <p class="watch-error" role="alert">{fullscreenError}</p>
+      {/if}
     </section>
 
     <!-- Normal sidebar chat -->
@@ -236,3 +245,11 @@
     </aside>
   </div>
 </main>
+
+<style>
+  .watch-error {
+    margin: 0.75rem 0;
+    color: #fca5a5;
+    font-size: 0.9rem;
+  }
+</style>
