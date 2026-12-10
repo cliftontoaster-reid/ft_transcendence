@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package dionysus.playback.v1;
+
+import "dionysus/media/v1/media.proto";
+
+// Everything a caller needs to start playback for one media id.
+message PlaybackInfo {
+  dionysus.media.v1.MediaID media_id = 1;
+  // Direct media file URL. The media server serves the file over HTTP with
+  // Range support.
+  string file_url = 2;
+  string title = 3;
+  int64 duration_ms = 4;
+  // Optional: empty until media images are served over HTTP.
+  string poster_url = 5;
+}
+
+message GetPlaybackRequest {
+  dionysus.media.v1.MediaID media_id = 1;
+  // Optional BCP-47 locale for title selection; falls back to any available
+  // translation when the requested locale has none.
+  string locale = 2;
+}
+
+message GetPlaybackResponse {
+  PlaybackInfo playback = 1;
+}
+
+service PlaybackService {
+  // Resolve a media id to its playable manifest URL.
+  rpc GetPlayback(GetPlaybackRequest) returns (GetPlaybackResponse);
+}

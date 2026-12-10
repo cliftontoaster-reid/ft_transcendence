@@ -40,7 +40,7 @@ RUN mkdir -p /workspace/third_party/googleapis/google/protobuf \
 	&& cp /usr/include/google/protobuf/*.proto /workspace/third_party/googleapis/google/protobuf/
 
 WORKDIR /workspace/server
-RUN cargo build --release --locked -p dionysus_recommendations
+RUN cargo build -j 2 --release --locked -p dionysus_recommendations
 
 FROM debian:bookworm-slim AS production
 

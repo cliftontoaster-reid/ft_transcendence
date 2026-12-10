@@ -297,6 +297,8 @@ pub struct Media {
   /// Where the file came from, kept as provenance even after the original
   /// is deleted post-split.
   pub original_path: Option<String>,
+  /// When the import row was created. Drives the Recently added row.
+  pub created_at: DateTime<Utc>,
 }
 
 #[derive(Insertable)]

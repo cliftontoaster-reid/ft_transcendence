@@ -15,6 +15,8 @@ message Recommendation {
   // Set when the suggestion is anchored to another title, e.g. the seed for
   // "because you watched" or "more like this".
   dionysus.common.v1.UUID source_media_id = 5;
+  // Browser-facing poster URL, empty when no artwork has been imported.
+  string poster_url = 6;
 }
 
 message GetTrendingRequest {
@@ -45,6 +47,16 @@ message GetForUserResponse {
   repeated Recommendation items = 1;
 }
 
+message GetRecentlyAddedRequest {
+  uint32 limit = 1;
+  // Optional BCP-47 locale for title selection.
+  string locale = 2;
+}
+
+message GetRecentlyAddedResponse {
+  repeated Recommendation items = 1;
+}
+
 message GetSimilarRequest {
   dionysus.common.v1.UUID media_id = 1;
   uint32 limit = 2;
@@ -72,6 +84,18 @@ message RecordEventRequest {
 
 message RecordEventResponse {}
 
+message RecordWatchRequest {
+  dionysus.common.v1.UUID user_id = 1;
+  // Optional viewer profile. When omitted, the service resolves the user's
+  // profile; when present, it must belong to `user_id`.
+  dionysus.common.v1.UUID profile_id = 2;
+  dionysus.common.v1.UUID media_id = 3;
+  int64 position_ms = 4;
+  int64 duration_ms = 5;
+}
+
+message RecordWatchResponse {}
+
 service RecommendationService {
   // Non-personalised, recency-weighted popularity.
   rpc GetTrending(GetTrendingRequest) returns (GetTrendingResponse);
@@ -79,10 +103,14 @@ service RecommendationService {
   rpc GetForYou(GetForYouRequest) returns (GetForYouResponse);
   // Same as GetForYou, but resolves the viewer profile from a user id.
   rpc GetForUser(GetForUserRequest) returns (GetForUserResponse);
+  // Newest imports, independent of watch history.
+  rpc GetRecentlyAdded(GetRecentlyAddedRequest) returns (GetRecentlyAddedResponse);
   // "More like this" for a single title.
   rpc GetSimilar(GetSimilarRequest) returns (GetSimilarResponse);
   // Explicit 1..5 feedback, upserted per profile and title.
   rpc RecordRating(RecordRatingRequest) returns (RecordRatingResponse);
   // Implicit interaction event used to re-rank future suggestions.
   rpc RecordEvent(RecordEventRequest) returns (RecordEventResponse);
+  // Record a real play so watch history, trending and co-occurrence update.
+  rpc RecordWatch(RecordWatchRequest) returns (RecordWatchResponse);
 }

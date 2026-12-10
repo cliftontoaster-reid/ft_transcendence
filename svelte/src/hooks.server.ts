@@ -41,17 +41,28 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	const sessionCookie = event.cookies.get('dionysus_session');
 	if (sessionCookie) {
 		const apiUrl = (publicEnv.PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
-		const response = await event.fetch(`${apiUrl}/auth/session`, {
-			headers: { cookie: `dionysus_session=${encodeURIComponent(sessionCookie)}` }
-		});
-		if (response.ok) {
-			const body = (await response.json()) as { userId?: unknown };
-			if (typeof body.userId !== 'string' || !isUuid(body.userId)) {
-				throw new Error('Authentication service returned an invalid session.');
+		try {
+			const response = await event.fetch(`${apiUrl}/auth/session`, {
+				headers: { cookie: `dionysus_session=${encodeURIComponent(sessionCookie)}` }
+			});
+			if (response.ok) {
+				const body = (await response.json()) as {
+					user_id?: unknown;
+					userId?: unknown;
+					active_profile_id?: unknown;
+					activeProfileId?: unknown;
+				};
+				const userId = body.user_id ?? body.userId;
+				const profileId = body.active_profile_id ?? body.activeProfileId;
+				if (typeof userId === 'string' && isUuid(userId)) {
+					event.locals.userId = userId;
+				}
+				if (typeof profileId === 'string' && isUuid(profileId)) {
+					event.locals.profileId = profileId;
+				}
 			}
-			event.locals.userId = body.userId;
-		} else if (response.status !== 401) {
-			throw new Error(`Authentication service failed to validate the session (${response.status}).`);
+		} catch {
+			// Auth service unreachable or returned an invalid response: treat as unauthenticated.
 		}
 	}
 

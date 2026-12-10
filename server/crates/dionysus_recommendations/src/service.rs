@@ -2,17 +2,22 @@ use std::sync::{Mutex, MutexGuard};
 
 use chrono::{Duration, Utc};
 use diesel::PgConnection;
-use dionysus_db::recommendations::{
-  ScoredMedia, cached_suggestions, for_profile_by_cooccurrence, profile_id_for_user, record_event,
-  similar_by_cooccurrence, similar_by_embedding, trending, upsert_rating,
+use dionysus_db::{
+  media_images::{image_url, poster_storage_path},
+  recommendations::{
+    ScoredMedia, cached_suggestions, for_profile_by_cooccurrence, profile_id_for_user,
+    profile_owner, record_event, record_watch, recently_added, similar_by_cooccurrence,
+    similar_by_embedding, trending, upsert_rating,
+  },
 };
 use dionysus_proto::dionysus::{
   common::v1::Uuid as ProtoUuid,
   recommendations::v1::{
-    GetForUserRequest, GetForUserResponse, GetForYouRequest, GetForYouResponse, GetSimilarRequest,
-    GetSimilarResponse, GetTrendingRequest, GetTrendingResponse,
+    GetForUserRequest, GetForUserResponse, GetForYouRequest, GetForYouResponse,
+    GetRecentlyAddedRequest, GetRecentlyAddedResponse, GetSimilarRequest, GetSimilarResponse,
+    GetTrendingRequest, GetTrendingResponse,
     Recommendation as ProtoRecommendation, RecordEventRequest, RecordEventResponse,
-    RecordRatingRequest, RecordRatingResponse,
+    RecordRatingRequest, RecordRatingResponse, RecordWatchRequest, RecordWatchResponse,
     recommendation_service_server::RecommendationService,
   },
 };
@@ -26,14 +31,16 @@ const EVENT_KINDS: [&str; 4] = ["impression", "click", "play", "dismiss"];
 pub struct RecommendationServiceImpl {
   connection: Mutex<PgConnection>,
   locale: String,
+  media_server_public_url: String,
 }
 
 impl RecommendationServiceImpl {
-  pub fn new(connection: PgConnection) -> Self {
+  pub fn new(connection: PgConnection, media_server_public_url: String) -> Self {
     let locale = std::env::var("RECOMMENDATION_LOCALE").unwrap_or_else(|_| "en".to_string());
     Self {
       connection: Mutex::new(connection),
       locale,
+      media_server_public_url,
     }
   }
 
@@ -57,6 +64,13 @@ impl RecommendationServiceImpl {
       .map_err(|_| Status::invalid_argument(format!("{field} must be a 16-byte UUID")))
   }
 
+  fn optional_id_from_proto(id: Option<ProtoUuid>, field: &str) -> Result<Option<Uuid>, Status> {
+    match id {
+      Some(id) => Self::id_from_proto(Some(id), field).map(Some),
+      None => Ok(None),
+    }
+  }
+
   fn id_to_proto(id: Uuid) -> ProtoUuid {
     ProtoUuid {
       value: id.as_bytes().to_vec(),
@@ -67,14 +81,27 @@ impl RecommendationServiceImpl {
     value.clamp(1, MAX_LIMIT) as i64
   }
 
-  fn to_proto(row: ScoredMedia, reason: &str, source: Option<Uuid>) -> ProtoRecommendation {
-    ProtoRecommendation {
+  fn to_proto(
+    &self,
+    connection: &mut PgConnection,
+    row: ScoredMedia,
+    reason: &str,
+    source: Option<Uuid>,
+    locale: &str,
+  ) -> Result<ProtoRecommendation, Status> {
+    let poster_url = poster_storage_path(connection, row.media_id, locale)
+      .map_err(Self::database_error)?
+      .and_then(|path| image_url(&self.media_server_public_url, &path))
+      .unwrap_or_default();
+
+    Ok(ProtoRecommendation {
       media_id: Some(Self::id_to_proto(row.media_id)),
       title: row.title,
       score: row.score,
       reason: reason.to_string(),
       source_media_id: source.map(Self::id_to_proto),
-    }
+      poster_url,
+    })
   }
 
   fn for_you_items(
@@ -86,21 +113,21 @@ impl RecommendationServiceImpl {
     let cached =
       cached_suggestions(connection, profile_id, "for_you", limit).map_err(Self::database_error)?;
     if !cached.is_empty() {
-      return Ok(
-        cached
-          .into_iter()
-          .map(|row| Self::to_proto(row, "for_you", None))
-          .collect(),
-      );
+      let mut items = Vec::with_capacity(cached.len());
+      for row in cached {
+        items.push(self.to_proto(connection, row, "for_you", None, &self.locale)?);
+      }
+      return Ok(items);
     }
+
     // Cold cache: co-occurrence over this profile's own history.
-    Ok(
-      for_profile_by_cooccurrence(connection, profile_id, limit)
-        .map_err(Self::database_error)?
-        .into_iter()
-        .map(|row| Self::to_proto(row, "because_you_watched", None))
-        .collect(),
-    )
+    let rows = for_profile_by_cooccurrence(connection, profile_id, limit)
+      .map_err(Self::database_error)?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+      items.push(self.to_proto(connection, row, "because_you_watched", None, &self.locale)?);
+    }
+    Ok(items)
   }
 }
 
@@ -119,12 +146,11 @@ impl RecommendationService for RecommendationServiceImpl {
     )
     .map_err(Self::database_error)?;
 
-    Ok(Response::new(GetTrendingResponse {
-      items: rows
-        .into_iter()
-        .map(|row| Self::to_proto(row, "trending", None))
-        .collect(),
-    }))
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+      items.push(self.to_proto(&mut connection, row, "trending", None, &self.locale)?);
+    }
+    Ok(Response::new(GetTrendingResponse { items }))
   }
 
   async fn get_for_you(
@@ -156,6 +182,27 @@ impl RecommendationService for RecommendationServiceImpl {
     Ok(Response::new(GetForUserResponse { items }))
   }
 
+  async fn get_recently_added(
+    &self,
+    request: Request<GetRecentlyAddedRequest>,
+  ) -> Result<Response<GetRecentlyAddedResponse>, Status> {
+    let request = request.into_inner();
+    let limit = Self::limit(request.limit);
+    let locale = if request.locale.trim().is_empty() {
+      self.locale.clone()
+    } else {
+      request.locale
+    };
+    let mut connection = self.connection()?;
+    let rows = recently_added(&mut connection, &locale, limit).map_err(Self::database_error)?;
+
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+      items.push(self.to_proto(&mut connection, row, "recently_added", None, &locale)?);
+    }
+    Ok(Response::new(GetRecentlyAddedResponse { items }))
+  }
+
   async fn get_similar(
     &self,
     request: Request<GetSimilarRequest>,
@@ -175,12 +222,11 @@ impl RecommendationService for RecommendationServiceImpl {
       "similar"
     };
 
-    Ok(Response::new(GetSimilarResponse {
-      items: rows
-        .into_iter()
-        .map(|row| Self::to_proto(row, reason, Some(media_id)))
-        .collect(),
-    }))
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+      items.push(self.to_proto(&mut connection, row, reason, Some(media_id), &self.locale)?);
+    }
+    Ok(Response::new(GetSimilarResponse { items }))
   }
 
   async fn record_rating(
@@ -216,5 +262,39 @@ impl RecommendationService for RecommendationServiceImpl {
     record_event(&mut connection, profile_id, media_id, &request.kind)
       .map_err(Self::database_error)?;
     Ok(Response::new(RecordEventResponse {}))
+  }
+
+  async fn record_watch(
+    &self,
+    request: Request<RecordWatchRequest>,
+  ) -> Result<Response<RecordWatchResponse>, Status> {
+    let request = request.into_inner();
+    let user_id = Self::id_from_proto(request.user_id, "user_id")?;
+    let media_id = Self::id_from_proto(request.media_id, "media_id")?;
+    let mut connection = self.connection()?;
+
+    let profile_id = match Self::optional_id_from_proto(request.profile_id, "profile_id")? {
+      Some(profile_id) => {
+        let owner = profile_owner(&mut connection, profile_id).map_err(Self::database_error)?;
+        if owner != Some(user_id) {
+          return Err(Status::permission_denied("profile does not belong to user"));
+        }
+        profile_id
+      }
+      None => profile_id_for_user(&mut connection, user_id)
+        .map_err(Self::database_error)?
+        .ok_or_else(|| Status::not_found("no viewer profile for this user"))?,
+    };
+
+    record_watch(
+      &mut connection,
+      profile_id,
+      media_id,
+      request.position_ms,
+      Some(request.duration_ms),
+    )
+    .map_err(Self::database_error)?;
+
+    Ok(Response::new(RecordWatchResponse {}))
   }
 }

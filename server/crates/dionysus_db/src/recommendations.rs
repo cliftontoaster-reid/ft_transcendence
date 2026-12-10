@@ -11,7 +11,10 @@ use pgvector::{Vector as PgVector, sql_types::Vector as VectorSql};
 use uuid::Uuid;
 
 use crate::{
-  models::{NewMediaRating, NewRecommendation, NewRecommendationEvent, Recommendation},
+  models::{
+    NewMediaRating, NewRecommendation, NewRecommendationEvent, NewWatchHistory, NewWatchProgress,
+    Recommendation,
+  },
   schema,
 };
 
@@ -76,7 +79,7 @@ pub fn trending(
     SELECT h.media_id AS media_id,
            COALESCE((
              SELECT t.title FROM media_translations t
-             WHERE t.media_id = h.media_id
+             WHERE t.media_id = h.media_id AND t.title <> ''
              ORDER BY (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
@@ -93,6 +96,38 @@ pub fn trending(
   .load(conn)
 }
 
+/// Newest imports, independent of watch history. Title selection follows the
+/// same locale preference as playback, with `und` (filename fallback) last.
+pub fn recently_added(
+  conn: &mut PgConnection,
+  locale: &str,
+  limit: i64,
+) -> QueryResult<Vec<ScoredMedia>> {
+  diesel::sql_query(
+    r#"
+    SELECT m.id AS media_id,
+           COALESCE((
+             SELECT t.title FROM media_translations t
+             WHERE t.media_id = m.id AND t.title <> ''
+             ORDER BY
+               (t.locale = $2) DESC,
+               (t.locale = split_part($2, '-', 1)) DESC,
+               (t.locale = 'en') DESC,
+               (t.locale = 'und') DESC,
+               t.locale
+             LIMIT 1
+           ), '') AS title,
+           0::real AS score
+    FROM media m
+    ORDER BY m.created_at DESC, m.id
+    LIMIT $1
+    "#,
+  )
+  .bind::<diesel::sql_types::Int8, _>(limit)
+  .bind::<diesel::sql_types::Varchar, _>(locale)
+  .load(conn)
+}
+
 /// Item-to-item co-occurrence for a single seed title.
 pub fn similar_by_cooccurrence(
   conn: &mut PgConnection,
@@ -105,7 +140,7 @@ pub fn similar_by_cooccurrence(
     SELECT b.media_id AS media_id,
            COALESCE((
              SELECT t.title FROM media_translations t
-             WHERE t.media_id = b.media_id
+             WHERE t.media_id = b.media_id AND t.title <> ''
              ORDER BY (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
@@ -146,7 +181,7 @@ pub fn for_profile_by_cooccurrence(
     SELECT b.media_id AS media_id,
            COALESCE((
              SELECT t.title FROM media_translations t
-             WHERE t.media_id = b.media_id
+             WHERE t.media_id = b.media_id AND t.title <> ''
              ORDER BY (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
@@ -206,7 +241,7 @@ pub fn friends_watched(
     SELECT h.media_id AS media_id,
            COALESCE((
              SELECT t.title FROM media_translations t
-             WHERE t.media_id = h.media_id
+             WHERE t.media_id = h.media_id AND t.title <> ''
              ORDER BY (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
@@ -408,7 +443,7 @@ pub fn cached_suggestions(
     SELECT rec.media_id AS media_id,
            COALESCE((
              SELECT t.title FROM media_translations t
-             WHERE t.media_id = rec.media_id
+             WHERE t.media_id = rec.media_id AND t.title <> ''
              ORDER BY (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
@@ -444,6 +479,49 @@ pub fn upsert_rating(
     .set(mr::value.eq(value))
     .execute(conn)?;
   Ok(())
+}
+
+/// Insert one watch-history event and keep the resume point in sync. Called
+/// on the first `play` event for a loaded title, not on page load.
+pub fn record_watch(
+  conn: &mut PgConnection,
+  profile_id: Uuid,
+  media_id: Uuid,
+  position_ms: i64,
+  duration_ms: Option<i64>,
+) -> QueryResult<()> {
+  let position_ms = position_ms.max(0);
+  let duration_ms = duration_ms.filter(|value| *value > 0);
+  use schema::watch_progress::dsl as wp;
+
+  conn.transaction::<(), diesel::result::Error, _>(|conn| {
+    diesel::insert_into(schema::watch_history::table)
+      .values(NewWatchHistory {
+        profile_id,
+        media_id,
+        position_ms,
+        duration_ms,
+      })
+      .execute(conn)?;
+
+    diesel::insert_into(schema::watch_progress::table)
+      .values(NewWatchProgress {
+        profile_id,
+        media_id,
+        position_ms,
+        duration_ms,
+        completed: false,
+      })
+      .on_conflict((wp::profile_id, wp::media_id))
+      .do_update()
+      .set((
+        wp::position_ms.eq(position_ms),
+        wp::duration_ms.eq(duration_ms),
+        wp::updated_at.eq(Utc::now()),
+      ))
+      .execute(conn)?;
+    Ok(())
+  })
 }
 
 pub fn record_event(

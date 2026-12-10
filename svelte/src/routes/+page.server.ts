@@ -3,7 +3,7 @@ import { toSuggestion, type Suggestion } from '$lib/recommendations';
 import { uuidToBytes } from '$lib/uuid';
 import type { PageServerLoad } from './$types';
 
-const LIMIT = 12;
+const LIMIT = 50;
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const trendingPromise: Promise<Suggestion[] | null> = recommendationClient
@@ -27,11 +27,25 @@ export const load: PageServerLoad = async ({ locals }) => {
 				})
 		: Promise.resolve([]);
 
-	const [trending, forYou] = await Promise.all([trendingPromise, forYouPromise]);
+	const recentlyAddedPromise: Promise<Suggestion[] | null> = recommendationClient
+		.getRecentlyAdded({ limit: LIMIT, locale: 'en' })
+		.then((response) => response.items.map(toSuggestion))
+		.catch((error) => {
+			console.error('RecommendationService.GetRecentlyAdded failed', error);
+			return null;
+		});
+
+	const [recentlyAdded, trending, forYou] = await Promise.all([
+		recentlyAddedPromise,
+		trendingPromise,
+		forYouPromise
+	]);
 
 	return {
+		recentlyAdded: recentlyAdded ?? [],
 		trending: trending ?? [],
 		forYou: forYou ?? [],
+		recentlyAddedError: recentlyAdded === null,
 		trendingError: trending === null,
 		forYouError: forYou === null
 	};

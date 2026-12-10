@@ -157,10 +157,26 @@ impl JobServer {
 
     let (seek, clip_len) = Self::window(job.start.as_ref(), job.end.as_ref())?;
     let video_encoder = self.resolve_video_encoder(&job);
+    let requested_hwaccel = job
+      .hardware_accelerator
+      .clone()
+      .filter(|s| !s.trim().is_empty())
+      .or_else(|| std::env::var("HWACCEL").ok().filter(|s| !s.trim().is_empty()));
+    let use_vaapi = video_encoder != "copy"
+      && (video_encoder.ends_with("_vaapi")
+        || requested_hwaccel
+          .as_deref()
+          .is_some_and(|a| a.eq_ignore_ascii_case("vaapi")));
 
     // Resolution: target height from enum, width from source aspect ratio.
     let scale_filter: Option<VideoFilter> = match resolution_height(job.rescaling_resolution) {
-      None => None,
+      None => {
+        if use_vaapi && video_encoder == "h264_vaapi" {
+          Some(VideoFilter::new("scale_vaapi").param("format", "nv12"))
+        } else {
+          None
+        }
+      }
       Some(target_h) => {
         if video_encoder == "copy" {
           return Err(Status::invalid_argument(
@@ -169,29 +185,51 @@ impl JobServer {
         }
         let (src_w, src_h) = Self::probe_dimensions(&job.path).await?;
         let w = width_for_height(src_w, src_h, target_h);
-        let flag = filter_flag(job.rescaling_filter);
-        Some(
-          VideoFilter::new("scale")
-            .param("w", w)
-            .param("h", target_h)
-            .param("flags", flag),
-        )
+        if use_vaapi {
+          Some(
+            VideoFilter::new("scale_vaapi")
+              .param("w", w)
+              .param("h", target_h)
+              .param("format", "nv12"),
+          )
+        } else {
+          let flag = filter_flag(job.rescaling_filter);
+          Some(
+            VideoFilter::new("scale")
+              .param("w", w)
+              .param("h", target_h)
+              .param("flags", flag),
+          )
+        }
       }
     };
 
     let mut builder =
       FFmpegBuilder::new().map_err(|e| Status::internal(format!("ffmpeg not available: {e}")))?;
 
-    if let Some(acc) = job.hardware_accelerator.as_deref()
-      && !acc.trim().is_empty()
-    {
+    let mut input = Input::new(job.path.clone());
+    if let Some(s) = seek {
+      let offset = s
+        .signed_duration_since(DateTime::UNIX_EPOCH)
+        .to_std()
+        .map_err(|_| Status::invalid_argument("job.start is before the epoch"))?;
+      if !offset.is_zero() {
+        input = input.seek(offset.into());
+      }
+    }
+    if use_vaapi {
+      let vaapi_device =
+        std::env::var("VAAPI_DEVICE").unwrap_or_else(|_| "/dev/dri/renderD128".to_string());
+      builder = builder.hwaccel("vaapi");
+      input = input
+        .hwaccel_device(vaapi_device)
+        .option("hwaccel_output_format", "vaapi");
+    } else if let Some(acc) = requested_hwaccel.as_deref() {
       builder = builder.hwaccel(acc);
     }
 
     // Video-only output: map just the video stream of the single input.
-    builder = builder
-      .input(Input::new(job.path.clone()))
-      .map(StreamMap::video_from(0));
+    builder = builder.input(input).map(StreamMap::video_from(0));
 
     if let Some(f) = scale_filter {
       builder = builder.video_filter(f);
@@ -204,14 +242,17 @@ impl JobServer {
       .movflags("frag_keyframe+empty_moov+default_base_moof")
       .avoid_negative_ts("make_zero");
 
-    // Accurate output-side seeking for frame-exact chunk extraction.
-    // chrono time is converted to std time only here, at the ffmpeg boundary.
+    // Shift output timestamps to match the requested segment window so DASH
+    // segments (`1.fmp4`, `2.fmp4`, …) keep contiguous PTS/DTS instead of all
+    // resetting to 0.
     if let Some(s) = seek {
       let offset = s
         .signed_duration_since(DateTime::UNIX_EPOCH)
         .to_std()
         .map_err(|_| Status::invalid_argument("job.start is before the epoch"))?;
-      output = output.start_time(offset.into());
+      if !offset.is_zero() {
+        output = output.option("output_ts_offset", format!("{:.6}", offset.as_secs_f64()));
+      }
     }
     if let Some(len) = clip_len {
       let len = len
@@ -267,9 +308,17 @@ impl JobServer {
 
     // Audio-only output: map just the audio stream of the single input, so a
     // muxed source is demuxed here.
-    builder = builder
-      .input(Input::new(job.path.clone()))
-      .map(StreamMap::audio_from(0));
+    let mut input = Input::new(job.path.clone());
+    if let Some(s) = seek {
+      let offset = s
+        .signed_duration_since(DateTime::UNIX_EPOCH)
+        .to_std()
+        .map_err(|_| Status::invalid_argument("job.start is before the epoch"))?;
+      if !offset.is_zero() {
+        input = input.seek(offset.into());
+      }
+    }
+    builder = builder.input(input).map(StreamMap::audio_from(0));
 
     // Fragmented MP4 into a temp file; bytes are read back into JobResult.data.
     // `frag_keyframe` is video-driven: with an audio-only output the muxer
@@ -285,7 +334,9 @@ impl JobServer {
         .signed_duration_since(DateTime::UNIX_EPOCH)
         .to_std()
         .map_err(|_| Status::invalid_argument("job.start is before the epoch"))?;
-      output = output.start_time(offset.into());
+      if !offset.is_zero() {
+        output = output.option("output_ts_offset", format!("{:.6}", offset.as_secs_f64()));
+      }
     }
     if let Some(len) = clip_len {
       let len = len
@@ -297,6 +348,9 @@ impl JobServer {
     let mut aopts = CodecOptions::new(Codec::new(audio_encoder.clone()));
     if audio_encoder != "copy" {
       aopts = apply_rate_control(aopts, job.audio_bitrate.as_ref());
+      if let Some(ch) = job.channels.filter(|&c| c > 0) {
+        aopts = aopts.channels(ch);
+      }
     }
     output = output.audio_codec_opts(aopts);
 
@@ -595,6 +649,7 @@ mod tests {
       audio_bitrate: None,
       start,
       end,
+      channels: None,
     };
 
     let result = server
