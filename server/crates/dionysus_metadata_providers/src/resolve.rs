@@ -7,7 +7,7 @@
 //! - The OMDb-by-title last resort (no TMDB key, no IMDb id in the name)
 //!   lives in the importer's fetch step, since it needs the registry.
 
-use tracing::warn;
+use tracing::{info, warn};
 
 use dionysus_metadata::MetadataProvider;
 use dionysus_metadata_model::{MediaKind, MediaQuery};
@@ -53,9 +53,36 @@ pub async fn resolve_ids(query: &MediaQuery, tmdb: Option<&TmdbProvider>) -> Res
       .map(|results| results.into_iter().next().map(|r| r.id)),
   };
   match outcome {
-    Ok(id) => resolved.tmdb_id = id,
+    Ok(id) => {
+      if let Some(ref tmdb_id) = id {
+        info!(
+          provider = "tmdb",
+          title = %query.title,
+          year = ?query.year,
+          imdb_id = ?query.imdb_id,
+          tmdb_id = %tmdb_id,
+          "id resolution matched"
+        );
+      } else {
+        warn!(
+          provider = "tmdb",
+          title = %query.title,
+          year = ?query.year,
+          imdb_id = ?query.imdb_id,
+          "id resolution returned no match"
+        );
+      }
+      resolved.tmdb_id = id;
+    }
     Err(err) => {
-      warn!(provider = "tmdb", %err, "id resolution failed");
+      warn!(
+        provider = "tmdb",
+        title = %query.title,
+        year = ?query.year,
+        imdb_id = ?query.imdb_id,
+        %err,
+        "id resolution failed"
+      );
       resolved.warnings.push(format!("tmdb: {err}"));
     }
   }

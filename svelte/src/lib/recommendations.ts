@@ -5,12 +5,14 @@ export type Suggestion = {
 	id: string;
 	title: string;
 	reason: string;
+	posterUrl: string;
 };
 
 export function toSuggestion(item: Recommendation): Suggestion {
 	return {
 		id: bytesToUuid(item.mediaId?.value ?? new Uint8Array()),
 		title: item.title.trim() || 'Untitled',
-		reason: item.reason
+		reason: item.reason,
+		posterUrl: item.posterUrl.trim()
 	};
 }

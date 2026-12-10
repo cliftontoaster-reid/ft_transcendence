@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use tracing::info;
+use tracing::{debug, info, warn};
 
 use dionysus_metadata::{merge_metadata, MetadataProvider, ProviderRegistry};
 use dionysus_metadata_model::{Descriptor, MediaMetadata, MediaQuery};
@@ -106,6 +106,14 @@ impl MetadataFetcher {
     if let Some(id) = &tmdb_id {
       match self.registry.fetch_one("tmdb", id).await {
         Ok(metadata) => {
+          info!(
+            provider = "tmdb",
+            id = %id,
+            translations = metadata.localized_texts.len(),
+            images = metadata.images.len(),
+            year = ?metadata.release_year,
+            "fetched metadata"
+          );
           if imdb_id.is_none() {
             imdb_id = metadata
               .external_ids
@@ -118,8 +126,13 @@ impl MetadataFetcher {
             sources.push(descriptor);
           }
         }
-        Err(err) => warnings.push(format!("tmdb: {err}")),
+        Err(err) => {
+          warn!(provider = "tmdb", id = %id, %err, "metadata fetch failed");
+          warnings.push(format!("tmdb: {err}"));
+        }
       }
+    } else {
+      debug!(title = %query.title, year = ?query.year, "skipping tmdb fetch: no tmdb id resolved");
     }
 
     // 2. OMDb directly by IMDb id — from the filename parser or the

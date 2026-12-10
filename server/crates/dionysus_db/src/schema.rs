@@ -35,6 +35,7 @@ diesel::table! {
     episode_number -> Nullable<Int4>,
     #[max_length = 1024]
     original_path -> Nullable<Varchar>,
+    created_at -> Timestamptz,
   }
 }
 

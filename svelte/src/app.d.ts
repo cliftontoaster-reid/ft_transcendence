@@ -24,6 +24,8 @@ declare global {
 		interface Locals {
 			/** UUID of the authenticated user, undefined when logged out. */
 			userId?: string;
+			/** Active viewer profile from the session, when one was selected. */
+			profileId?: string;
 		}
 		// interface PageData {}
 		// interface PageState {}

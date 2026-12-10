@@ -1,13 +1,10 @@
-//! Per-file import: probe → `SplitTracks` on the encoder → verify every
-//! output with ffprobe → insert `media` + `media_track` rows in one
-//! transaction → delete the original → enrich with provider metadata.
-//! Everything after the commit is best-effort: problems become warnings,
-//! never import failures.
-
+//! Per-file import: hash → copy into the media library → insert `media` +
+//! one `media_track` row in one transaction → enrich with provider metadata.
+//! No encoder, no transcoding, no segment generation: the source file is the
+//! playable file.
 use std::path::{Path, PathBuf};
 
 use diesel::prelude::*;
-use tonic::transport::Channel;
 use uuid::Uuid;
 
 use dionysus_db::{
@@ -15,50 +12,29 @@ use dionysus_db::{
   schema,
   types::{media_kind::MediaKind, media_track_type::MediaTrackType},
 };
-use dionysus_ffprobe::CodecType;
 
 use crate::config::ImportConfig;
 use crate::metadata::MetadataStep;
-use dionysus_proto::dionysus::encoder::v1::{
-  MediaTrackType as ProtoTrackType, SplitTrack, SplitTracksRequest,
-  job_service_client::JobServiceClient,
-};
-
-/// Split is lossless, so a video/audio output's duration must agree with the
-/// source within max(2s, 2%) — container timestamp slop is fine, truncation
-/// is not.
-pub fn duration_matches(source: f64, output: f64) -> bool {
-  (source - output).abs() <= (source * 0.02).max(2.0)
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
   #[error("i/o: {0}")]
   Io(#[from] std::io::Error),
-  #[error(transparent)]
-  Probe(#[from] dionysus_ffprobe::ProbeError),
-  #[error("encoder rpc failed: {0}")]
-  Rpc(#[from] tonic::Status),
-  #[error("cannot reach encoder: {0}")]
-  Transport(#[from] tonic::transport::Error),
-  #[error("invalid encoder endpoint: {0}")]
-  Endpoint(String),
-  #[error(transparent)]
-  Db(#[from] diesel::result::Error),
+  #[error("media not found: {0}")]
+  MediaNotFound(Uuid),
+  #[error("metadata: {0}")]
+  Metadata(String),
   #[error(transparent)]
   Scan(#[from] crate::scanner::ScanError),
-  #[error("verification failed for {path}: {reason}")]
-  Verify { path: String, reason: String },
-  #[error("encoder produced no video track for {0}")]
-  NoVideoTrack(PathBuf),
+  #[error("db: {0}")]
+  Db(#[from] diesel::result::Error),
 }
 
 #[derive(Debug)]
 pub enum FileOutcome {
-  /// Fresh import: rows committed, original deleted (or kept with a warning).
+  /// Fresh import: rows committed, copy placed in the library.
   Imported {
     media_id: Uuid,
-    track_count: usize,
     warnings: Vec<String>,
   },
   /// Same content already in the library (`source_hash` hit); the leftover
@@ -78,7 +54,6 @@ pub struct ScanSummary {
 pub struct ImportedEntry {
   pub path: String,
   pub media_id: Uuid,
-  pub track_count: usize,
   pub warnings: Vec<String>,
 }
 
@@ -90,23 +65,43 @@ pub struct FailedEntry {
 
 pub struct Importer {
   conn: PgConnection,
-  encoder: JobServiceClient<Channel>,
+  config: ImportConfig,
   media_root: PathBuf,
   metadata: MetadataStep,
 }
 
 impl Importer {
   pub async fn connect(config: &ImportConfig) -> Result<Self, ImportError> {
-    let endpoint = Channel::from_shared(config.encoder_addr.clone())
-      .map_err(|e| ImportError::Endpoint(e.to_string()))?;
-    let channel = endpoint.connect().await?;
     tokio::fs::create_dir_all(&config.media_root).await?;
     Ok(Self {
       conn: dionysus_db::establish_connection(),
-      encoder: JobServiceClient::new(channel),
+      config: config.clone(),
       media_root: config.media_root.clone(),
       metadata: MetadataStep::from_env(&config.media_root),
     })
+  }
+
+  /// Re-run metadata enrichment for an already imported row.
+  pub async fn enrich_existing(&mut self, media_id: Uuid) -> Result<Vec<String>, ImportError> {
+    let original_path: String = schema::media::table
+      .find(media_id)
+      .select(schema::media::original_path)
+      .first(&mut self.conn)
+      .optional()?
+      .flatten()
+      .ok_or(ImportError::MediaNotFound(media_id))?;
+    let parsed = crate::parser::parse_file_name(Path::new(&original_path));
+
+    let image_count: i64 = schema::media_images::table
+      .filter(schema::media_images::media_id.eq(media_id))
+      .count()
+      .get_result(&mut self.conn)?;
+
+    self
+      .metadata
+      .enrich(&mut self.conn, media_id, &parsed, image_count == 0)
+      .await
+      .map_err(ImportError::Metadata)
   }
 
   /// Import every video container under `dir`, one file at a time. A failing
@@ -140,16 +135,11 @@ impl Importer {
       }
       let path_display = file.path.display().to_string();
       match self.import_file(&file.path).await {
-        Ok(FileOutcome::Imported {
-          media_id,
-          track_count,
-          warnings,
-        }) => {
-          tracing::info!(%media_id, track_count, path = %path_display, "imported");
+        Ok(FileOutcome::Imported { media_id, warnings }) => {
+          tracing::info!(%media_id, path = %path_display, "imported");
           summary.imported.push(ImportedEntry {
             path: path_display,
             media_id,
-            track_count,
             warnings,
           });
         }
@@ -180,38 +170,45 @@ impl Importer {
       return Ok(FileOutcome::Duplicate { media_id });
     }
 
-    let probe = dionysus_ffprobe::probe(path).await?;
-    let source_duration = probe.duration_secs();
     let parsed = crate::parser::parse_file_name(path);
 
     let media_id = Uuid::new_v4();
+    tracing::info!(
+      %media_id,
+      path = %path.display(),
+      parsed_title = %parsed.title,
+      parsed_year = ?parsed.year,
+      parsed_imdb_id = ?parsed.imdb_id,
+      season = ?parsed.season,
+      episode = ?parsed.episode,
+      "parsed media filename"
+    );
     let dir_name = media_id.to_string();
     let out_dir = self.media_root.join(&dir_name);
+    tokio::fs::create_dir_all(&out_dir).await?;
 
-    let (tracks, mut warnings) =
-      match self.split_and_verify(path, &out_dir, source_duration).await {
-        Ok(result) => result,
-        Err(err) => {
-          // Leave nothing half-imported on disk; the original stays put.
-          if let Err(cleanup) = tokio::fs::remove_dir_all(&out_dir).await {
-            tracing::warn!(dir = %out_dir.display(), %cleanup, "failed to clean up after import error");
-          }
-          return Err(err);
-        }
-      };
-
-    self.insert_media(&tracks, &parsed, &hash, path, media_id, source_duration)?;
-
-    // The rows are committed — from here on, losing the original is an
-    // inconvenience, never a failure.
-    if let Err(err) = tokio::fs::remove_file(path).await {
-      tracing::warn!(path = %path.display(), %err, "imported, but deleting the original failed");
-      warnings.push(format!("original not deleted: {err}"));
+    // Copy the source file into the library. It is the playable file: no
+    // splitting, no transcoding, no segments.
+    let ext = path
+      .extension()
+      .and_then(|e| e.to_str())
+      .unwrap_or("mkv");
+    let file_name = format!("original.{ext}");
+    let dest = out_dir.join(&file_name);
+    if let Err(err) = tokio::fs::copy(path, &dest).await {
+      // Leave nothing half-imported on disk.
+      if let Err(cleanup) = tokio::fs::remove_dir_all(&out_dir).await {
+        tracing::warn!(dir = %out_dir.display(), %cleanup, "failed to clean up after import error");
+      }
+      return Err(ImportError::Io(err));
     }
+
+    self.insert_media(&parsed, &hash, path, media_id)?;
 
     // Metadata is post-commit enrichment: a provider outage or a long
     // image download must not undo a good import.
-    match self.metadata.enrich(&mut self.conn, media_id, &parsed).await {
+    let mut warnings = Vec::new();
+    match self.metadata.enrich(&mut self.conn, media_id, &parsed, true).await {
       Ok(metadata_warnings) => warnings.extend(metadata_warnings),
       Err(err) => {
         tracing::warn!(%media_id, %err, "metadata enrichment failed");
@@ -221,72 +218,26 @@ impl Importer {
 
     Ok(FileOutcome::Imported {
       media_id,
-      track_count: tracks.len(),
       warnings,
     })
   }
 
-  async fn split_and_verify(
-    &mut self,
-    source: &Path,
-    out_dir: &Path,
-    source_duration: Option<f64>,
-  ) -> Result<(Vec<SplitTrack>, Vec<String>), ImportError> {
-    tokio::fs::create_dir_all(out_dir).await?;
-    let response = self
-      .encoder
-      .split_tracks(SplitTracksRequest {
-        id: None,
-        source_path: source.display().to_string(),
-        output_dir: out_dir.display().to_string(),
-      })
-      .await?
-      .into_inner();
-
-    if !response
-      .tracks
-      .iter()
-      .any(|t| t.track_type == ProtoTrackType::Video as i32)
-    {
-      return Err(ImportError::NoVideoTrack(source.to_path_buf()));
-    }
-    for track in &response.tracks {
-      verify_track(track, source_duration).await?;
-    }
-    Ok((response.tracks, response.warnings))
-  }
-
-  /// `media` + `media_track` rows in a single transaction — either the whole
-  /// file is in the database, or none of it is.
+  /// `media` + one `media_track` row in a single transaction — either the
+  /// whole file is in the database, or none of it is.
   fn insert_media(
     &mut self,
-    tracks: &[SplitTrack],
     parsed: &crate::parser::ParsedName,
     hash: &str,
     source: &Path,
     media_id: Uuid,
-    source_duration: Option<f64>,
   ) -> Result<(), ImportError> {
     let dir_name = media_id.to_string();
-    // The video track doubles as `manifest_path` until the media server
-    // switches to per-track DB lookup (Phase 7).
-    let manifest_path = tracks
-      .iter()
-      .find(|t| t.track_type == ProtoTrackType::Video as i32)
-      .map(file_name_of)
-      .unwrap_or_default();
-    let manifest_path = format!("{dir_name}/{manifest_path}");
-
-    let rows: Vec<(MediaTrackType, &SplitTrack, String)> = tracks
-      .iter()
-      .map(|t| {
-        Ok((
-          track_type_from_proto(t.track_type)?,
-          t,
-          format!("{dir_name}/{}", file_name_of(t)),
-        ))
-      })
-      .collect::<Result<_, ImportError>>()?;
+    let file_name = source
+      .file_name()
+      .and_then(|n| n.to_str())
+      .unwrap_or("original");
+    let storage_path = format!("{dir_name}/{file_name}");
+    let manifest_path = storage_path.clone();
 
     let kind = if parsed.is_episode() {
       MediaKind::Episode
@@ -294,7 +245,6 @@ impl Importer {
       MediaKind::Movie
     };
     let original_path = source.display().to_string();
-    let duration_ms = source_duration.map(|secs| (secs * 1000.0).round() as i64);
 
     // Blocking Diesel call inside async code: the pipeline imports files
     // sequentially and each transaction is a handful of tiny inserts.
@@ -307,7 +257,7 @@ impl Importer {
             manifest_path: &manifest_path,
             kind,
             source_hash: Some(hash),
-            duration_ms,
+            duration_ms: None,
             release_year: parsed.year,
             season_number: parsed.season,
             episode_number: parsed.episode,
@@ -315,24 +265,22 @@ impl Importer {
           })
           .execute(conn)?;
 
-        for (track_type, track, storage_path) in &rows {
-          diesel::insert_into(schema::media_track::table)
-            .values(NewMediaTrack {
-              media_id,
-              track_type: *track_type,
-              locale: &track.language,
-              storage_path,
-              track_index: track.stream_index,
-              codec: Some(&track.codec),
-              is_default: track.is_default,
-              is_forced: track.is_forced,
-              channels: (track.channels > 0).then_some(track.channels as i16),
-              width: (track.width > 0).then_some(track.width),
-              height: (track.height > 0).then_some(track.height),
-              title: (!track.title.is_empty()).then_some(track.title.as_str()),
-            })
-            .execute(conn)?;
-        }
+        diesel::insert_into(schema::media_track::table)
+          .values(NewMediaTrack {
+            media_id,
+            track_type: MediaTrackType::Video,
+            locale: "und",
+            storage_path: &storage_path,
+            track_index: 0,
+            codec: None,
+            is_default: true,
+            is_forced: false,
+            channels: None,
+            width: None,
+            height: None,
+            title: None,
+          })
+          .execute(conn)?;
         Ok(())
       })?;
     Ok(())
@@ -348,89 +296,17 @@ impl Importer {
   }
 }
 
-fn file_name_of(track: &SplitTrack) -> String {
-  Path::new(&track.path)
-    .file_name()
-    .map(|n| n.to_string_lossy().into_owned())
-    .unwrap_or_default()
-}
-
-fn track_type_from_proto(value: i32) -> Result<MediaTrackType, ImportError> {
-  match ProtoTrackType::try_from(value) {
-    Ok(ProtoTrackType::Video) => Ok(MediaTrackType::Video),
-    Ok(ProtoTrackType::Audio) => Ok(MediaTrackType::Audio),
-    Ok(ProtoTrackType::Subtitles) => Ok(MediaTrackType::Subtitles),
-    _ => Err(ImportError::Verify {
-      path: "encoder response".to_string(),
-      reason: format!("unspecified track type {value}"),
-    }),
-  }
-}
-
-/// Check one split output against its descriptor: the file must exist with
-/// exactly one stream of the promised type, and video/audio containers must
-/// keep the source duration (subtitle containers only span their cues).
-async fn verify_track(
-  track: &SplitTrack,
-  source_duration: Option<f64>,
-) -> Result<(), ImportError> {
-  let expected = match ProtoTrackType::try_from(track.track_type) {
-    Ok(ProtoTrackType::Video) => CodecType::Video,
-    Ok(ProtoTrackType::Audio) => CodecType::Audio,
-    Ok(ProtoTrackType::Subtitles) => CodecType::Subtitle,
-    _ => {
-      return Err(ImportError::Verify {
-        path: track.path.clone(),
-        reason: format!("unspecified track type {}", track.track_type),
-      });
-    }
-  };
-  let probe = dionysus_ffprobe::probe(&track.path).await?;
-  let matching = probe
-    .streams
-    .iter()
-    .filter(|s| s.codec_type == expected)
-    .count();
-  if matching != 1 {
-    return Err(ImportError::Verify {
-      path: track.path.clone(),
-      reason: format!("expected exactly one {expected:?} stream, found {matching}"),
-    });
-  }
-  if expected != CodecType::Subtitle
-    && let (Some(source_duration), Some(output_duration)) =
-      (source_duration, probe.duration_secs())
-    && !duration_matches(source_duration, output_duration)
-  {
-    return Err(ImportError::Verify {
-      path: track.path.clone(),
-      reason: format!(
-        "duration {output_duration:.2}s does not match source {source_duration:.2}s"
-      ),
-    });
-  }
-  Ok(())
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
   use dionysus_db::models::{Media, MediaTrack};
 
-  #[test]
-  fn duration_tolerance_allows_slop_but_not_truncation() {
-    assert!(duration_matches(6.0, 6.016)); // header/timestamp slop
-    assert!(duration_matches(3600.0, 3599.5));
-    assert!(!duration_matches(3600.0, 3000.0)); // truncated
-    assert!(!duration_matches(120.0, 130.0)); // overstated
-  }
-
   /// Requires a migrated database (CI provides one); skipped locally when
   /// DATABASE_URL is unset.
   #[test]
-  fn inserts_media_and_tracks_roundtrip() {
+  fn inserts_media_and_track_roundtrip() {
     if std::env::var("DATABASE_URL").is_err() {
-      eprintln!("skipping inserts_media_and_tracks_roundtrip: DATABASE_URL is not set");
+      eprintln!("skipping inserts_media_and_track_roundtrip: DATABASE_URL is not set");
       return;
     }
     let mut conn = dionysus_db::establish_connection();
@@ -441,10 +317,10 @@ mod tests {
     diesel::insert_into(schema::media::table)
       .values(NewMedia {
         id: media_id,
-        manifest_path: "test-media/video-0.mkv",
+        manifest_path: "test-media/original.mkv",
         kind: MediaKind::Episode,
         source_hash: Some(&test_hash),
-        duration_ms: Some(6_000),
+        duration_ms: None,
         release_year: Some(2024),
         season_number: Some(2),
         episode_number: Some(5),
@@ -455,17 +331,17 @@ mod tests {
     diesel::insert_into(schema::media_track::table)
       .values(NewMediaTrack {
         media_id,
-        track_type: MediaTrackType::Audio,
-        locale: "spa",
-        storage_path: "test-media/audio-0.mka",
-        track_index: 2,
-        codec: Some("aac"),
-        is_default: false,
+        track_type: MediaTrackType::Video,
+        locale: "und",
+        storage_path: "test-media/original.mkv",
+        track_index: 0,
+        codec: None,
+        is_default: true,
         is_forced: false,
-        channels: Some(2),
+        channels: None,
         width: None,
         height: None,
-        title: Some("Commentary"),
+        title: None,
       })
       .execute(&mut conn)
       .expect("insert track");
@@ -478,21 +354,19 @@ mod tests {
     assert_eq!(media.release_year, Some(2024));
     assert_eq!((media.season_number, media.episode_number), (Some(2), Some(5)));
     assert_eq!(media.source_hash.as_deref(), Some(test_hash.as_str()));
-    assert_eq!(media.duration_ms, Some(6_000));
+    assert_eq!(media.duration_ms, None);
 
     let tracks = MediaTrack::belonging_to(&media)
       .load::<MediaTrack>(&mut conn)
       .expect("track rows");
     assert_eq!(tracks.len(), 1);
     let track = &tracks[0];
-    assert_eq!(track.track_type, MediaTrackType::Audio);
-    assert_eq!(track.locale, "spa");
-    assert_eq!(track.storage_path, "test-media/audio-0.mka");
-    assert_eq!(track.track_index, 2);
-    assert_eq!(track.codec.as_deref(), Some("aac"));
-    assert!(!track.is_default && !track.is_forced);
-    assert_eq!(track.channels, Some(2));
-    assert_eq!(track.title.as_deref(), Some("Commentary"));
+    assert_eq!(track.track_type, MediaTrackType::Video);
+    assert_eq!(track.locale, "und");
+    assert_eq!(track.storage_path, "test-media/original.mkv");
+    assert_eq!(track.track_index, 0);
+    assert_eq!(track.codec, None);
+    assert!(track.is_default && !track.is_forced);
 
     // Cleanup (cascade-checks the FK while we're at it).
     diesel::delete(schema::media::table.find(media_id))

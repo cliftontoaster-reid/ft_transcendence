@@ -1,8 +1,6 @@
 //! Where a media id's playable file lives. The database is authoritative:
-//! the default track of the requested type wins, lowest stream index on
-//! ties. The directory scan only serves legacy rows and deployments
-//! without a database.
-
+//! the default video track's `storage_path` wins. The directory scan only
+//! serves legacy rows and deployments without a database.
 use std::path::{Path, PathBuf};
 
 use diesel::prelude::*;
@@ -10,14 +8,13 @@ use uuid::Uuid;
 
 use dionysus_db::types::media_track_type::MediaTrackType;
 
-/// Source file to read for `media_id` and the requested track type: the
-/// preferred `media_track` row, or the scanned media directory as fallback.
+/// Source file to read for `media_id`: the preferred `media_track` row, or
+/// the scanned media directory as fallback.
 pub async fn resolve_source(
   media_root: &Path,
   media_id: &Uuid,
-  track_type: MediaTrackType,
 ) -> Option<PathBuf> {
-  if let Some(path) = track_path(media_root, *media_id, track_type).await
+  if let Some(path) = track_path(media_root, *media_id).await
     && tokio::fs::try_exists(&path).await.unwrap_or(false)
   {
     return Some(path);
@@ -25,12 +22,11 @@ pub async fn resolve_source(
   scan_source(media_root, media_id).await
 }
 
-/// `storage_path` of the preferred track: default first, then the lowest
+/// `storage_path` of the default video track: default first, then the lowest
 /// stream index. A database outage degrades to `None` (the scan fallback).
 async fn track_path(
   media_root: &Path,
   media_id: Uuid,
-  track_type: MediaTrackType,
 ) -> Option<PathBuf> {
   let media_root = media_root.to_path_buf();
   tokio::task::spawn_blocking(move || {
@@ -38,7 +34,7 @@ async fn track_path(
     use dionysus_db::schema::media_track::dsl as track;
     let storage_path: Option<String> = track::media_track
       .filter(track::media_id.eq(media_id))
-      .filter(track::track_type.eq(track_type))
+      .filter(track::track_type.eq(MediaTrackType::Video))
       .order((track::is_default.desc(), track::track_index.asc()))
       .select(track::storage_path)
       .first(&mut conn)
@@ -101,7 +97,7 @@ mod tests {
     tokio::fs::write(dir.join("notes.txt"), b"x").await.expect("write");
     tokio::fs::write(dir.join("source.MKV"), b"x").await.expect("write");
 
-    let resolved = resolve_source(&root, &media_id, MediaTrackType::Video).await;
+    let resolved = resolve_source(&root, &media_id).await;
     assert_eq!(resolved, Some(dir.join("source.MKV")));
 
     tokio::fs::remove_dir_all(&root).await.expect("cleanup");
@@ -124,7 +120,6 @@ mod tests {
     tokio::fs::create_dir_all(&dir).await.expect("temp dir");
     tokio::fs::write(dir.join("video-0.mkv"), b"x").await.expect("write");
     tokio::fs::write(dir.join("video-1.mkv"), b"x").await.expect("write");
-    tokio::fs::write(dir.join("audio-0.mka"), b"x").await.expect("write");
 
     use dionysus_db::models::{NewMedia, NewMediaTrack};
     use dionysus_db::types::media_kind::MediaKind;
@@ -145,7 +140,6 @@ mod tests {
     let tracks = [
       (MediaTrackType::Video, "video-0.mkv", false, 0),
       (MediaTrackType::Video, "video-1.mkv", true, 1),
-      (MediaTrackType::Audio, "audio-0.mka", false, 0),
     ];
     for (track_type, file, is_default, track_index) in tracks {
       diesel::insert_into(dionysus_db::schema::media_track::table)
@@ -167,10 +161,8 @@ mod tests {
         .expect("insert track");
     }
 
-    let video = resolve_source(&root, &media_id, MediaTrackType::Video).await;
+    let video = resolve_source(&root, &media_id).await;
     assert_eq!(video, Some(dir.join("video-1.mkv")), "default video track wins");
-    let audio = resolve_source(&root, &media_id, MediaTrackType::Audio).await;
-    assert_eq!(audio, Some(dir.join("audio-0.mka")));
 
     diesel::delete(dionysus_db::schema::media::table.find(media_id))
       .execute(&mut conn)

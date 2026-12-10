@@ -18,6 +18,7 @@ use rocket::{
   http::{Cookie, CookieJar, Header, Method, SameSite, Status},
   response::Redirect,
   routes,
+  catchers,
   serde::json::Json,
 };
 use serde::Serialize;
@@ -366,6 +367,21 @@ fn current_session(
   })
 }
 
+#[rocket::get("/health")]
+fn health() -> Status {
+  Status::Ok
+}
+
+#[rocket::catch(404)]
+fn not_found() -> Json<serde_json::Value> {
+  Json(serde_json::json!({ "error": "not found" }))
+}
+
+#[rocket::catch(401)]
+fn unauthorized() -> Json<serde_json::Value> {
+  Json(serde_json::json!({ "error": "unauthorized" }))
+}
+
 #[derive(Debug, rocket::serde::Deserialize)]
 #[serde(crate = "rocket::serde")]
 struct ConfigFile {
@@ -517,7 +533,9 @@ async fn rocket() -> Rocket<Build> {
         register,
         password_login,
         logout,
-        current_session
+        current_session,
+        health
       ],
     )
+    .register("/", catchers![not_found, unauthorized])
 }

@@ -89,9 +89,78 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       RECOMMENDATION_LISTEN_ADDR: 0.0.0.0:50053
+      MEDIA_SERVER_PUBLIC_URL: ${MEDIA_SERVER_PUBLIC_URL:-http://localhost:8001}
     depends_on:
       oidc:
         condition: service_healthy
+    networks:
+      - dionysus
+
+  importer:
+    build:
+      context: ..
+      dockerfile: importer.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_ROOT: /app/media
+      IMPORT_DIR: /incoming
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      WATCH_QUIET_SECS: ${WATCH_QUIET_SECS:-10}
+      WATCH_TICK_SECS: ${WATCH_TICK_SECS:-5}
+      IMPORT_MAX_ATTEMPTS: ${IMPORT_MAX_ATTEMPTS:-5}
+      IMPORT_RETRY_BASE_SECS: ${IMPORT_RETRY_BASE_SECS:-30}
+      IMPORT_RETRY_MAX_SECS: ${IMPORT_RETRY_MAX_SECS:-3600}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ./data/incoming:/incoming
+      - ./data/media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dionysus
+
+  media:
+    build:
+      context: ..
+      dockerfile: media.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      ROCKET_ADDRESS: 0.0.0.0
+      ROCKET_PORT: 8001
+      MEDIA_ROOT: /app/media
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:3000}
+    volumes:
+      - ./data/media:/app/media
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dionysus
+
+  playback:
+    build:
+      context: ..
+      dockerfile: playback.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      PLAYBACK_LISTEN_ADDR: 0.0.0.0:50054
+      # Browser-facing media server origin; must be reachable from the client.
+      MEDIA_SERVER_PUBLIC_URL: ${MEDIA_SERVER_PUBLIC_URL:-http://localhost:8001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      media:
+        condition: service_started
     networks:
       - dionysus
 
@@ -109,6 +178,7 @@ services:
       AVATAR_UPLOAD_DIR: /app/uploads
       BODY_SIZE_LIMIT: 12M
       RECOMMENDATION_SERVICE_URL: http://recommendation:50053
+      PLAYBACK_SERVICE_URL: http://playback:50054
     volumes:
       - ../svelte/uploads:/app/uploads
     ports:
@@ -120,6 +190,8 @@ services:
         condition: service_started
       recommendation:
         condition: service_healthy
+      playback:
+        condition: service_started
     networks:
       - dionysus
 

@@ -18,7 +18,15 @@
 
 <div class="overview-container">
 	<!-- Image de fond -->
-	<img src={imageUrl} alt={title} class="overview-bg" loading="eager" />
+	<img
+		src={imageUrl}
+		alt={title}
+		class="overview-bg"
+		width="1280"
+		height="720"
+		loading="eager"
+		fetchpriority="high"
+	/>
 
 	<!-- Overlay sombre pour la lisibilité du texte -->
 	<div class="overview-overlay"></div>
@@ -31,7 +39,7 @@
 		{/if}
 
 		<div class="actions">
-			{#if primaryActionText}
+			{#if primaryActionText && playHref}
 				<a href={playHref} class="btn primary" onclick={onPrimaryClick}>
 					<svg viewBox="0 0 24 24" fill="currentColor" class="icon play-icon">
 						<path d="M8 5v14l11-7z" />
@@ -152,6 +160,7 @@
 		opacity: 0.9;
 		text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 		display: -webkit-box;
+		line-clamp: 3;
 		-webkit-line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;

@@ -188,6 +188,8 @@ message AudioJob {
 
   google.protobuf.Timestamp start = 6;
   google.protobuf.Timestamp end = 7;
+
+  optional uint32 channels = 8;
 }
 
 message RateControl {

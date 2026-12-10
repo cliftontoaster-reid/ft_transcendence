@@ -465,15 +465,24 @@ fn translation_texts(
     .translations
     .iter()
     .filter_map(|t| {
-      let title = t.data.title.clone().unwrap_or_default();
+      let mut title = t.data.title.clone().unwrap_or_default();
       let synopsis = t.data.overview.clone().unwrap_or_default();
-      if title.is_empty() && synopsis.is_empty() {
-        return None;
-      }
       let locale = match t.iso_639_1.as_deref() {
         Some(l) if !l.is_empty() => l.to_string(),
         _ => "und".to_string(),
       };
+      // TMDB's /translations array often leaves `data.title` blank on the
+      // original-language entry because the top-level `title` / `name` holds it.
+      if title.trim().is_empty()
+        && !fallback_title.trim().is_empty()
+        && !original_language.is_empty()
+        && locale == original_language
+      {
+        title = fallback_title.to_string();
+      }
+      if title.trim().is_empty() && synopsis.trim().is_empty() {
+        return None;
+      }
       Some(LocalizedText {
         locale,
         title,
@@ -483,18 +492,34 @@ fn translation_texts(
     })
     .collect();
 
-  if texts.is_empty() && (!fallback_title.is_empty() || !fallback_synopsis.is_empty()) {
+  let has_original = !original_language.is_empty()
+    && texts
+      .iter()
+      .any(|t| t.locale == original_language && !t.title.trim().is_empty());
+
+  if (texts.is_empty() || !has_original)
+    && (!fallback_title.trim().is_empty() || !fallback_synopsis.trim().is_empty())
+  {
     let locale = if original_language.is_empty() {
       "und".to_string()
     } else {
       original_language.to_string()
     };
-    texts.push(LocalizedText {
-      locale,
-      title: fallback_title.to_string(),
-      synopsis: fallback_synopsis.to_string(),
-      summary: String::new(),
-    });
+    if let Some(existing) = texts.iter_mut().find(|t| t.locale == locale) {
+      if existing.title.trim().is_empty() {
+        existing.title = fallback_title.to_string();
+      }
+      if existing.synopsis.trim().is_empty() {
+        existing.synopsis = fallback_synopsis.to_string();
+      }
+    } else {
+      texts.push(LocalizedText {
+        locale,
+        title: fallback_title.to_string(),
+        synopsis: fallback_synopsis.to_string(),
+        summary: String::new(),
+      });
+    }
   }
   texts
 }
@@ -882,6 +907,37 @@ mod tests {
     assert_eq!(meta.localized_texts.len(), 1);
     assert_eq!(meta.localized_texts[0].locale, "en");
     assert_eq!(meta.localized_texts[0].title, "Breaking Bad");
+  }
+
+  #[test]
+  fn blank_original_language_translation_title_uses_detail_title() {
+    let translations = Translations {
+      translations: vec![
+        Translation {
+          iso_639_1: Some("en".to_string()),
+          data: TranslationData {
+            title: Some(String::new()),
+            overview: Some("Overview text".to_string()),
+          },
+        },
+        Translation {
+          iso_639_1: Some("fr".to_string()),
+          data: TranslationData {
+            title: Some("La Grande Aventure LEGO 2".to_string()),
+            overview: None,
+          },
+        },
+      ],
+    };
+    let texts = translation_texts(
+      &translations,
+      "en",
+      "The Lego Movie 2: The Second Part",
+      "Overview text",
+    );
+    assert_eq!(texts[0].locale, "en");
+    assert_eq!(texts[0].title, "The Lego Movie 2: The Second Part");
+    assert_eq!(texts[0].synopsis, "Overview text");
   }
 
   #[tokio::test]

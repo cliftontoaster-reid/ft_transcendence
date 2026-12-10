@@ -75,26 +75,90 @@ impl MetadataStep {
     conn: &mut PgConnection,
     media_id: Uuid,
     parsed: &ParsedName,
+    fetch_images: bool,
   ) -> Result<Vec<String>, String> {
+    // A readable title must exist even when no provider is configured or
+    // every provider misses. Provider rows take precedence in later queries.
+    write_fallback_title(conn, media_id, parsed).map_err(|e| format!("db: {e}"))?;
+
     if !self.fetcher.enabled() {
       return Ok(Vec::new());
     }
 
     let query = media_query(parsed);
+    tracing::info!(
+      %media_id,
+      title = %query.title,
+      year = ?query.year,
+      kind = ?query.kind,
+      imdb_id = ?query.imdb_id,
+      "enriching media metadata"
+    );
     let (mut warnings, merged, sources) = self.fetcher.fetch(&query).await?;
     warnings.extend(
       write_metadata_rows(conn, media_id, &merged, &sources).map_err(|e| format!("db: {e}"))?,
     );
 
-    if !merged.images.is_empty() {
-      let (_, errors) = self
+    let mut stored_images = 0usize;
+    if fetch_images && !merged.images.is_empty() {
+      let (stored, errors) = self
         .images
         .fetch_and_store(conn, media_id, &merged.images)
         .await;
+      stored_images = stored.len();
       warnings.extend(errors.into_iter().map(|e| format!("image: {e}")));
     }
+    let source_ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
+    tracing::info!(
+      %media_id,
+      sources = ?source_ids,
+      translations = merged.localized_texts.len(),
+      stored_images,
+      warning_count = warnings.len(),
+      "metadata enrichment complete"
+    );
     Ok(warnings)
   }
+}
+
+/// Insert an `und` translation built from the file name when the media has
+/// no translations yet. Existing translations are never overwritten: a real
+/// provider title always wins over a parsed release name.
+pub(crate) fn write_fallback_title(
+  conn: &mut PgConnection,
+  media_id: Uuid,
+  parsed: &ParsedName,
+) -> QueryResult<()> {
+  if parsed.title.trim().is_empty() {
+    return Ok(());
+  }
+
+  let existing: i64 = schema::media_translations::table
+    .filter(schema::media_translations::media_id.eq(media_id))
+    .count()
+    .get_result(conn)?;
+  if existing > 0 {
+    return Ok(());
+  }
+
+  let title = clamp(&parsed.title, MAX_TITLE);
+  diesel::insert_into(schema::media_translations::table)
+    .values(NewMediaTranslation {
+      media_id,
+      locale: "und",
+      title,
+      synopsis: "",
+      summary: "",
+      embedding: None,
+    })
+    .execute(conn)?;
+
+  if let Some(year) = parsed.year {
+    diesel::update(schema::media::table.find(media_id))
+      .set(schema::media::release_year.eq(year))
+      .execute(conn)?;
+  }
+  Ok(())
 }
 
 /// The parser's best-effort name → the provider lookup vocabulary.
@@ -459,8 +523,8 @@ mod tests {
       .load(&mut conn)
       .expect("genres");
     assert_eq!(genres.len(), 2);
-    assert!(genres.contains(&"Action".to_string()));
-    assert!(genres.contains(&"Science Fiction".to_string()));
+    assert!(genres.iter().any(|name| name == "Action"));
+    assert!(genres.iter().any(|name| name == "Science Fiction"));
 
     let credits: Vec<dionysus_db::models::MediaCredit> = schema::media_credit::table
       .filter(schema::media_credit::media_id.eq(media_id))

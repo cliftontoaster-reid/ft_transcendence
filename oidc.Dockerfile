@@ -36,7 +36,7 @@ COPY ./proto ./proto
 COPY ./third_party/googleapis ./third_party/googleapis
 
 WORKDIR /workspace/server
-RUN cargo build --release --locked -p dionysus_oidc
+RUN cargo build -j 2 --release --locked -p dionysus_oidc
 
 FROM debian:bookworm-slim AS production
 

@@ -30,6 +30,11 @@
 		emptyMessage: string;
 		errorMessage?: string;
 	} = $props();
+
+	function initials(value: string): string {
+		const words = value.split(/\s+/).filter(Boolean);
+		return `${words[0]?.[0] ?? ''}${words[1]?.[0] ?? ''}`.toUpperCase();
+	}
 </script>
 
 <section class="recommendation-row" aria-label={title}>
@@ -42,8 +47,15 @@
 	{:else}
 		<ul class="cards">
 			{#each items as item (item.id)}
-				<li class="card">
-					<span class="card-title">{item.title}</span>
+				<li class="card-shell">
+					<a class="card" href={`/watch_room?media=${item.id}`} aria-label={`Play ${item.title}`}>
+						{#if item.posterUrl}
+							<img class="poster" src={item.posterUrl} alt="" width="300" height="450" loading="lazy" />
+						{:else}
+							<span class="poster-fallback" aria-hidden="true">{initials(item.title)}</span>
+						{/if}
+						<span class="card-title">{item.title}</span>
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -84,36 +96,106 @@
 		scroll-snap-type: x proximity;
 	}
 
-	.card {
+	.card-shell {
 		display: flex;
-		flex: 0 0 clamp(10rem, 28vw, 13rem);
-		align-items: flex-end;
-		min-height: 7rem;
-		padding: 1rem;
+		flex: 0 0 clamp(9rem, 18vw, 11rem);
+		scroll-snap-align: start;
+	}
+
+	.card {
+		position: relative;
+		display: block;
+		width: 100%;
+		aspect-ratio: 2 / 3;
 		box-sizing: border-box;
 		border: 1px solid rgb(255 173 92 / 30%);
 		border-radius: 12px;
 		background-color: #3b2943;
-		scroll-snap-align: start;
+		color: #ffffff;
+		cursor: pointer;
+		overflow: hidden;
+		transition: border-color 0.15s ease, transform 0.15s ease;
+	}
+
+	.poster,
+	.poster-fallback {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.poster {
+		object-fit: cover;
+	}
+
+	.poster-fallback {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: #ffad5c;
+		font-size: clamp(1.5rem, 6vw, 2.5rem);
+		font-weight: 700;
+		letter-spacing: 0.08em;
+	}
+
+	/* The bottom shade exists only to keep real titles legible over varied posters. */
+	.card::after {
+		position: absolute;
+		inset: 40% 0 0;
+		background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 88%));
+		content: '';
+		pointer-events: none;
 	}
 
 	.card-title {
-		color: #ffffff;
-		font-size: clamp(0.95rem, 1.4vw, 1.05rem);
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		padding: 2.5rem 0.75rem 0.75rem;
+		box-sizing: border-box;
+		font-size: clamp(0.9rem, 1.4vw, 1.05rem);
 		line-height: 1.35;
 		overflow-wrap: anywhere;
+		text-decoration: none;
+		z-index: 1;
+	}
+
+	.card:hover,
+	.card:focus-visible {
+		border-color: #ffad5c;
+		transform: translateY(-2px);
+	}
+
+	.card:active {
+		transform: translateY(0);
+	}
+
+	.card:focus-visible {
+		outline: 2px solid #ffad5c;
+		outline-offset: 2px;
 	}
 
 	@media (max-width: 700px) {
-		.card {
-			flex-basis: clamp(9rem, 44vw, 11rem);
-			min-height: 6rem;
+		.card-shell {
+			flex-basis: clamp(8rem, 38vw, 10rem);
 		}
 	}
 
 	@media (max-width: 420px) {
+		.card-shell {
+			flex-basis: 42vw;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
 		.card {
-			flex-basis: 78vw;
+			transition: none;
+		}
+
+		.card:hover,
+		.card:focus-visible {
+			transform: none;
 		}
 	}
 </style>
