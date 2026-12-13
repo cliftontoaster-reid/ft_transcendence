@@ -126,6 +126,50 @@
 			flex: initial;
 			height: 300px;
 		}
+
+		.chat-sidebar .chat-container > .contacts-sidebar.embedded {
+			height: auto;
+			align-self: stretch;
+		}
+
+		.chat-sidebar .chat-container > .contacts-sidebar.embedded .contacts-panel {
+			height: 100%;
+		}
+
+		@media (max-width: 520px) {
+			.chat-sidebar .chat-container {
+				flex-direction: row;
+				align-items: stretch;
+			}
+
+			.chat-sidebar .chat-input-form {
+				display: flex;
+				flex-wrap: nowrap;
+				gap: 8px;
+				box-sizing: border-box;
+			}
+
+			.chat-sidebar .chat-input-form input {
+				flex: 1;
+				min-width: 0;
+				box-sizing: border-box;
+			}
+
+			.chat-sidebar .chat-container > .conversation {
+				min-width: 0;
+			}
+
+			.chat-sidebar .chat-container > .contacts-sidebar.embedded {
+				flex: 0 0 clamp(100px, 30vw, 140px);
+				width: clamp(100px, 30vw, 140px);
+				min-width: 0;
+			}
+
+			.chat-sidebar .chat-container > .contacts-sidebar.embedded .contacts-panel {
+				border-top: 0;
+				border-left: 1px solid #27272a;
+			}
+		}
 	}
 
 	.chat-container {
