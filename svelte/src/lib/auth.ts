@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/public';
 
-const authUrl = (env.PUBLIC_AUTH_URL ?? '').replace(/\/$/, '');
+const authUrl = (env.PUBLIC_AUTH_URL ?? 'http://localhost:8000').replace(/\/$/, '');
 
 export function providerLoginUrl(provider: 'google' | 'discord'): string {
 	return `/api/auth/login/${provider}`;

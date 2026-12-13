@@ -119,6 +119,8 @@ services:
     restart: unless-stopped
     environment:
       # Browser-facing URLs stay on localhost; server-side session checks use the network.
+      # adapter-node assumes HTTPS unless its public origin is configured.
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
       PUBLIC_AUTH_URL: http://localhost:8000
       PUBLIC_API_URL: http://oidc:8000
       PUBLIC_AUTH_CALLBACK_URL: http://localhost:8000/auth/callback

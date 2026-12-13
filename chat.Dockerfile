@@ -3,6 +3,7 @@ FROM rust:1-bookworm AS builder
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 	build-essential \
+	libprotobuf-dev \
 	protobuf-compiler \
 	&& apt-get clean \
 	&& rm -rf /var/lib/apt/lists/*
@@ -15,6 +16,9 @@ COPY ./server/plugins ./server/plugins
 COPY ./server/migrations ./server/migrations
 COPY ./proto ./proto
 COPY ./third_party/googleapis ./third_party/googleapis
+
+RUN mkdir -p /workspace/third_party/googleapis/google/protobuf \
+	&& cp /usr/include/google/protobuf/*.proto /workspace/third_party/googleapis/google/protobuf/
 
 WORKDIR /workspace/server
 RUN cargo build --release --locked -p dionysus_chat

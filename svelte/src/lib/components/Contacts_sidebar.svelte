@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import type { Pathname } from '$app/types';
   import { localizeHref } from '$lib/paraglide/runtime.js';
-  import ContactActivity from '$lib/components/ContactActivity.svelte';
+  import { chatStore } from '$lib/chat/store.svelte';
   import * as m from '$lib/paraglide/messages.js';
 
   interface Friend {
@@ -13,12 +12,18 @@
 
   let {
     onDirectMessage,
+    onInviteToRoom,
     onFriendsChange,
-    embedded = false
+    refreshKey = 0,
+    embedded = false,
+    allowRoomInvites = false
   }: {
     onDirectMessage?: (userId: string) => void;
+    onInviteToRoom?: (friend: Friend) => Promise<void>;
     onFriendsChange?: (friends: Friend[]) => void;
+    refreshKey?: number;
     embedded?: boolean;
+    allowRoomInvites?: boolean;
   } = $props();
 
   let friends = $state<Friend[]>([]);
@@ -26,32 +31,43 @@
     ...friend,
     name: friend.displayName || friend.username,
     initials: (friend.displayName || friend.username).charAt(0).toUpperCase(),
+    isOnline: !!chatStore.onlineUsers[friend.id.replaceAll('-', '').toLowerCase()],
+    hasUnreadDM: !!chatStore.unreadDirectMessages[friend.id.replaceAll('-', '').toLowerCase()],
     online: false
   })));
 
   const ACTION_DM = 'dm';
   const ACTION_INVITE = 'invite';
-  const ACTION_ACTIVITY = 'activity';
   const ACTION_PROFILE = 'profile';
   const ACTION_REMOVE = 'remove';
-  const actions = [ACTION_DM, ACTION_INVITE, ACTION_ACTIVITY, ACTION_PROFILE, ACTION_REMOVE] as const;
+  const actions = $derived(
+    allowRoomInvites
+      ? [ACTION_DM, ACTION_INVITE, ACTION_PROFILE, ACTION_REMOVE]
+      : [ACTION_DM, ACTION_PROFILE, ACTION_REMOVE]
+  );
 
   let pendingRemoveId = $state<string | null>(null);
   let activeContact = $state<string | null>(null);
   let selectedAction = $state('');
-  let activityContact = $state<{ id: string; name: string; initials: string; online: boolean } | null>(null);
   let isAddContactOpen = $state(false);
   let newContactUsername = $state('');
   let addContactError = $state('');
   let loadError = $state('');
+  let isLoading = $state(true);
 
   const visibleContacts = $derived(contacts);
 
-  onMount(() => {
+  function profileHref(username: string) {
+    return localizeHref(`/profile/${encodeURIComponent(username)}` as Pathname);
+  }
+
+  $effect(() => {
+    refreshKey;
     void loadFriends();
   });
 
   async function loadFriends() {
+    isLoading = true;
     try {
       const response = await fetch('/api/friends');
       const body = (await response.json().catch(() => null)) as
@@ -66,11 +82,9 @@
     } catch (error) {
       console.error('Failed to load friends', error);
       loadError = m.contacts_error_load_failed();
+    } finally {
+      isLoading = false;
     }
-  }
-
-  function profileHref(username: string) {
-    return localizeHref(`/profile/${encodeURIComponent(username)}` as Pathname);
   }
 
   function toggleContact(id: string) {
@@ -82,7 +96,6 @@
   function actionLabel(action: (typeof actions)[number], contactId?: string) {
     if (action === ACTION_DM) return m.contacts_action_send_dm();
     if (action === ACTION_INVITE) return m.contacts_action_invite_room();
-    if (action === ACTION_ACTIVITY) return m.contacts_action_view_activity();
     if (action === ACTION_PROFILE) return m.nav_profile();
     return pendingRemoveId === contactId
       ? m.contacts_action_confirm_remove()
@@ -97,9 +110,15 @@
       selectedAction = '';
       activeContact = null;
       pendingRemoveId = null;
-    } else if (action === ACTION_ACTIVITY) {
-      activityContact = contact ?? null;
-      selectedAction = '';
+    } else if (action === ACTION_INVITE) {
+      if (!contact || !onInviteToRoom) return;
+      try {
+        await onInviteToRoom(contact);
+        selectedAction = m.contacts_room_invite_sent({ name: contact.name });
+      } catch (error) {
+        console.error('Failed to invite friend to watch room', error);
+        selectedAction = m.contacts_room_invite_failed();
+      }
       activeContact = null;
       pendingRemoveId = null;
     } else if (action === ACTION_PROFILE) {
@@ -120,7 +139,6 @@
         if (!response.ok) throw new Error('Unable to remove friend');
         friends = friends.filter((friend) => friend.id !== contactId);
         onFriendsChange?.(friends);
-        if (activityContact?.id === contactId) activityContact = null;
         selectedAction = m.contacts_removed_notice({ name: contact?.name ?? contactId });
       } catch (error) {
         console.error('Failed to remove friend', error);
@@ -194,10 +212,6 @@
 
 <svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
 
-{#if activityContact}
-  <ContactActivity contact={activityContact} onClose={() => (activityContact = null)} />
-{/if}
-
 <aside class="contacts-sidebar" class:embedded class:has-active-contact={activeContact !== null}>
   <section class="contacts-panel" aria-label={m.contacts_panel_label()}>
     <div class="contacts-heading">
@@ -246,8 +260,18 @@
             aria-expanded={activeContact === contact.id}
             onclick={() => toggleContact(contact.id)}
           >
-            <span class="contact-avatar">{contact.initials}</span>
+            <span class="contact-avatar">
+              {contact.initials}
+              {#if contact.isOnline}
+                <span class="online-dot" aria-hidden="true"></span>
+                <span class="visually-hidden">{m.contacts_status_online()}</span>
+              {/if}
+            </span>
             <span class="contact-name">{contact.name}</span>
+            {#if contact.hasUnreadDM}
+              <span class="unread-dot" aria-hidden="true"></span>
+              <span class="visually-hidden">{m.contacts_unread_dm()}</span>
+            {/if}
           </button>
           {#if activeContact === contact.id}
             <div class="contact-actions" role="menu" aria-label={m.contacts_actions_menu_label({ name: contact.name })}>
@@ -276,6 +300,9 @@
         </li>
       {/each}
     </ul>
+    {#if !isLoading && !loadError && visibleContacts.length === 0}
+      <p class="empty-contacts">{m.contacts_empty()}</p>
+    {/if}
     <p class="action-notice" aria-live="polite">{selectedAction}</p>
   </section>
 </aside>
@@ -514,7 +541,14 @@
     font-size: 0.7rem;
   }
 
+  .empty-contacts {
+    margin: 0.75rem 0 0;
+    color: #a1a1aa;
+    font-size: 0.7rem;
+  }
+
   .contact-avatar {
+    position: relative;
     display: grid;
     flex: 0 0 30px;
     width: 30px;
@@ -527,11 +561,32 @@
     font-weight: 700;
   }
 
+  .online-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid #18181b;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 6px rgb(34 197 94 / 70%);
+  }
+
   .contact-name {
     overflow: hidden;
     font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .unread-dot {
+    flex: 0 0 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 7px rgb(239 68 68 / 70%);
   }
 
   .contact-action.danger {
