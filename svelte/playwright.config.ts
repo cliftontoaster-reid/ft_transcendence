@@ -1,6 +1,19 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-	webServer: { command: 'bun run build && bun run preview', port: 4173 },
-	testMatch: '**/*.e2e.{ts,js}'
+	webServer: {
+		command: 'bun run build && bun run preview',
+		port: 4173,
+		reuseExistingServer: !process.env.CI
+	},
+	testMatch: '**/*.e2e.{ts,js}',
+	use: {
+		baseURL: 'http://localhost:4173',
+		trace: 'retain-on-failure'
+	},
+	projects: [
+		{ name: 'Chrome', use: { browserName: 'chromium', channel: 'chrome' } },
+		{ name: 'Firefox', use: { browserName: 'firefox' } },
+		{ name: 'WebKit (Safari engine)', use: { browserName: 'webkit' } }
+	]
 });
