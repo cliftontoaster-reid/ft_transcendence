@@ -5,9 +5,8 @@
   import type { PageData } from './$types';
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
-  import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/watch-room.scss';
-
+  import * as m from '$lib/paraglide/messages.js';
 
   let { data }: { data: PageData } = $props();
 
@@ -18,7 +17,7 @@
   );
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
-  let chatOverlay: HTMLDivElement;
+  let chatOverlay = $state<HTMLDivElement | undefined>(undefined);
   let isFullscreen = $state(false);
   let fullscreenError = $state('');
   let showOverlayChat = $state(false);
@@ -120,7 +119,7 @@
 
 <main class="watch-page">
   <div class="top-bar">
-    <h1 class="room-title">{m.watch_room_title()}</h1>
+    <h1 class="room-title">Watch Room</h1>
   </div>
 
   <div class="watch-layout" class:contacts-hidden={!isContactsOpen}>
@@ -142,8 +141,8 @@
           class="fullscreen-btn"
           class:visible={!isFullscreen}
           onclick={toggleFullscreen}
-          title={m.watch_room_fullscreen()}
-          aria-label={m.watch_room_fullscreen()}
+          title="Fullscreen"
+          aria-label="Toggle fullscreen"
         >
           ⛶
         </button>
@@ -167,7 +166,7 @@
                 <span class="speaker-avatar">{activeSpeakerInitial}</span>
                 <span class="speaker-name">{activeSpeaker.name}</span>
               {:else}
-                <span class="speaker-name">{m.watch_room_voice_standby()}</span>
+                <span class="speaker-name">Voice Standby</span>
               {/if}
             </div>
           {/if}
@@ -187,7 +186,7 @@
                     <span class="speaker-avatar">{activeSpeakerInitial}</span>
                     <span class="speaker-name">{activeSpeaker.name}</span>
                   {:else}
-                    <span class="speaker-name">{m.watch_room_voice_standby()}</span>
+                    <span class="speaker-name">Voice Standby</span>
                   {/if}
                 </div>
               {/if}
@@ -203,8 +202,8 @@
                   class="speaker-lock-btn"
                   class:locked={isSpeakerLocked}
                   onclick={() => (isSpeakerLocked = !isSpeakerLocked)}
-                  title={isSpeakerLocked ? m.watch_room_unlock_camera() : m.watch_room_lock_camera()}
-                  aria-label={isSpeakerLocked ? m.watch_room_unlock_camera() : m.watch_room_lock_camera()}
+                  title={isSpeakerLocked ? "Unlock camera" : "Lock camera"}
+                  aria-label={isSpeakerLocked ? "Unlock camera" : "Lock camera"}
                   aria-pressed={isSpeakerLocked}
                 >
                   {isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
@@ -213,16 +212,16 @@
               <button
                 class="contacts-toggle-tab"
                 onclick={() => (isContactsOpen = !isContactsOpen)}
-                title={isContactsOpen ? m.watch_room_hide_contacts() : m.watch_room_show_contacts()}
-                aria-label={isContactsOpen ? m.watch_room_hide_contacts() : m.watch_room_show_contacts()}
+                title={isContactsOpen ? "Hide contacts" : "Show contacts"}
+                aria-label="Toggle contacts"
               >
                 {isContactsOpen ? '›' : '‹'}
               </button>
               <button
                 class="fullscreen-toggle-btn"
                 onclick={toggleFullscreen}
-                title={m.watch_room_exit_fullscreen()}
-                aria-label={m.watch_room_exit_fullscreen()}
+                title="Exit fullscreen"
+                aria-label="Exit fullscreen"
               >
                 ⛶
               </button>
@@ -240,7 +239,7 @@
     </section>
 
     <!-- Normal sidebar chat -->
-    <aside class="chat-sidebar" aria-label={m.watch_room_chat_label()}>
+    <aside class="chat-sidebar" aria-label="Watch room chat">
       <div class="chat-wrapper-inner">
         {#if isVoiceCallActive}
           <div class="speaker-rect" class:locked={isSpeakerLocked}>
@@ -248,7 +247,7 @@
               <span class="speaker-avatar">{activeSpeakerInitial}</span>
               <span class="speaker-name">{activeSpeaker.name}</span>
             {:else}
-              <span class="speaker-name">{m.watch_room_voice_standby()}</span>
+              <span class="speaker-name">Voice Standby</span>
             {/if}
           </div>
         {/if}
@@ -264,8 +263,8 @@
             class="speaker-lock-btn"
             class:locked={isSpeakerLocked}
             onclick={() => (isSpeakerLocked = !isSpeakerLocked)}
-            title={isSpeakerLocked ? m.watch_room_unlock_camera() : m.watch_room_lock_camera()}
-            aria-label={isSpeakerLocked ? m.watch_room_unlock_camera() : m.watch_room_lock_camera()}
+            title={isSpeakerLocked ? "Unlock camera" : "Lock camera"}
+            aria-label={isSpeakerLocked ? "Unlock camera" : "Lock camera"}
             aria-pressed={isSpeakerLocked}
           >
             {isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
@@ -274,8 +273,8 @@
         <button
           class="contacts-toggle-tab"
           onclick={() => (isContactsOpen = !isContactsOpen)}
-          title={isContactsOpen ? m.watch_room_hide_contacts() : m.watch_room_show_contacts()}
-          aria-label={isContactsOpen ? m.watch_room_hide_contacts() : m.watch_room_show_contacts()}
+          title={isContactsOpen ? "Hide contacts" : "Show contacts"}
+          aria-label="Toggle contacts"
         >
           {isContactsOpen ? '›' : '‹'}
         </button>
