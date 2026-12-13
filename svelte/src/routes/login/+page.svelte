@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { passwordLogin, passwordRegister, providerLoginUrl } from '$lib/auth';
 	import * as m from '$lib/paraglide/messages.js';
@@ -8,7 +9,9 @@
 	let email = $state('');
 	let password = $state('');
 	let passwordConfirmation = $state('');
-	let error = $state('');
+	let error = $state(
+		page.url.searchParams.has('authError') ? m.login_error_failed() : ''
+	);
 	let loading = $state(false);
 
 	async function submit() {
@@ -47,11 +50,11 @@
 		</p>
 
 		<div class="social-login">
-			<a class="social-button" href={providerLoginUrl('google')}>
+			<a class="social-button" href={providerLoginUrl('google')} data-sveltekit-reload>
 				<span class="google-icon" aria-hidden="true">G</span>
 				{m.login_continue_google()}
 			</a>
-			<a class="social-button" href={providerLoginUrl('discord')}>
+			<a class="social-button" href={providerLoginUrl('discord')} data-sveltekit-reload>
 				<span class="discord-icon" aria-hidden="true">◈</span>
 				{m.login_continue_discord()}
 			</a>
@@ -85,7 +88,15 @@
 
 			<div class="password-label">
 				<label for="password">{m.login_label_password()}</label>
-				{#if mode === 'login'}<a href="/login">{m.login_forgot_password()}</a>{/if}
+				{#if mode === 'login'}
+					<button
+						class="forgot-password"
+						type="button"
+						onclick={() => (error = m.login_password_reset_unavailable())}
+					>
+						{m.login_forgot_password()}
+					</button>
+				{/if}
 			</div>
 			<input
 				id="password"
@@ -242,12 +253,14 @@
 		margin-top: 0.45rem;
 	}
 
-	/* .password-label a,
-	.signup a {
+	.forgot-password {
+		padding: 0;
+		border: 0;
+		background: transparent;
 		color: #ffad5c;
-		font-weight: 700;
-		text-decoration: none;
-	} */
+		font: inherit;
+		cursor: pointer;
+	}
 
 	input {
 		width: 100%;

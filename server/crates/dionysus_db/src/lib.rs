@@ -125,10 +125,53 @@ pub fn update_user_profile(
   find_user(conn, user_id)?.ok_or(diesel::result::Error::NotFound)
 }
 
+pub fn add_user_friend(conn: &mut PgConnection, user_id: Uuid, friend_id: Uuid) -> QueryResult<()> {
+  conn.transaction(|conn| {
+    let friendship = models::NewUserFriend { user_id, friend_id };
+    let reciprocal = models::NewUserFriend {
+      user_id: friend_id,
+      friend_id: user_id,
+    };
+
+    diesel::insert_into(user_friends::table)
+      .values(friendship)
+      .on_conflict_do_nothing()
+      .execute(conn)?;
+    diesel::insert_into(user_friends::table)
+      .values(reciprocal)
+      .on_conflict_do_nothing()
+      .execute(conn)?;
+    Ok(())
+  })
+}
+
+pub fn remove_user_friend(
+  conn: &mut PgConnection,
+  user_id: Uuid,
+  friend_id: Uuid,
+) -> QueryResult<()> {
+  conn.transaction(|conn| {
+    diesel::delete(
+      user_friends::table
+        .filter(user_friends::user_id.eq(user_id))
+        .filter(user_friends::friend_id.eq(friend_id)),
+    )
+    .execute(conn)?;
+    diesel::delete(
+      user_friends::table
+        .filter(user_friends::user_id.eq(friend_id))
+        .filter(user_friends::friend_id.eq(user_id)),
+    )
+    .execute(conn)?;
+    Ok(())
+  })
+}
+
 pub fn list_user_friends(conn: &mut PgConnection, user_id: Uuid) -> QueryResult<Vec<models::User>> {
   user_friends::table
     .inner_join(users::table.on(users::id.eq(user_friends::friend_id)))
     .filter(user_friends::user_id.eq(user_id))
+    .filter(users::disabled.eq(false))
     .select(models::User::as_select())
     .order(users::username.asc().nulls_last())
     .load(conn)

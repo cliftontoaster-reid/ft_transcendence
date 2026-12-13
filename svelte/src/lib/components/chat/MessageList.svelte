@@ -10,7 +10,8 @@
 		isDirectMessage,
 		channelName,
 		onReply,
-		onReact
+		onReact,
+		onOpenProfile
 	}: {
 		messages: ChatMessageData[];
 		currentUserId: string | null;
@@ -18,6 +19,7 @@
 		channelName: string;
 		onReply: (message: ChatMessageData) => void;
 		onReact: (message: ChatMessageData, emoji: string, existingReplyId?: string) => void;
+		onOpenProfile: (userId: string) => void;
 	} = $props();
 
 	let messagesElement: HTMLDivElement | null = null;
@@ -100,12 +102,13 @@
 			<div class="message-group" class:own={message.isOwn} class:other={!message.isOwn}>
 				<ChatMessage
 					{message}
-					isOwn={!!currentUserId && message.senderId === currentUserId}
+					isOwn={message.isOwn}
 					isEmojiPickerOpen={reactionPickerMessageId === message.id}
 					onToggleEmojiPicker={() => toggleReactionPicker(message.id)}
 					onReply={() => onReply(message)}
 					onReact={(emoji: string) =>
 						onReact(message, emoji, getUserReactionReply(message.id, emoji)?.id)}
+					onOpenProfile={() => onOpenProfile(message.senderId)}
 				/>
 
 				{#if Object.keys(getGroupedReactions(message.id)).length > 0}
@@ -188,6 +191,14 @@
         flex-direction: column;
         gap: 0.35rem;
     }
+
+	.message-group.own {
+		align-items: flex-end;
+	}
+
+	.message-group.other {
+		align-items: flex-start;
+	}
 
     .reactions {
         display: flex;

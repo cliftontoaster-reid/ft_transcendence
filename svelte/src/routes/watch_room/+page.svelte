@@ -1,19 +1,26 @@
 <script lang="ts">
+  import { replaceState } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { isUuid } from '$lib/uuid';
+  import type { PageData } from './$types';
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import '$lib/components/chat/css/watch-room.scss';
 
-  const film = {
-    title: "Never Gonna Give You Up",
-    src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    poster: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800"
-  };
 
+  let { data }: { data: PageData } = $props();
+
+  let roomId = $state<string | null>(null);
+  let roomInviteUrl = $state('');
+  const groupChannelId = $derived(
+    roomId ? `watch:${roomId.replaceAll('-', '').toLowerCase()}` : null
+  );
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
   let chatOverlay: HTMLDivElement;
   let isFullscreen = $state(false);
+  let fullscreenError = $state('');
   let showOverlayChat = $state(false);
 
   // Active speaker state (set to { name: currentSpeakerName } when someone speaks, or null when silent)
@@ -34,13 +41,34 @@
   let mouseTimer: ReturnType<typeof setTimeout> | undefined;
   let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function toggleFullscreen() {
-    if (!document.fullscreenElement) {
-      playerContainer.requestFullscreen().catch((err) => {
-        console.error(`Fullscreen error: ${err.message}`);
-      });
-    } else {
-      document.exitFullscreen();
+  onMount(() => {
+    const url = new URL(window.location.href);
+    const requestedRoomId = url.searchParams.get('room');
+    const selectedRoomId =
+      requestedRoomId && isUuid(requestedRoomId)
+        ? requestedRoomId.toLowerCase()
+        : crypto.randomUUID();
+
+    if (requestedRoomId !== selectedRoomId) {
+      url.searchParams.set('room', selectedRoomId);
+      replaceState(`${url.pathname}${url.search}${url.hash}`, {});
+    }
+
+    roomId = selectedRoomId;
+    roomInviteUrl = url.toString();
+  });
+
+  async function toggleFullscreen() {
+    fullscreenError = '';
+    try {
+      if (!document.fullscreenElement) {
+        await playerContainer.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      console.error('Fullscreen action failed', error);
+      fullscreenError = m.watchroom_fullscreen_error();
     }
   }
 
@@ -85,7 +113,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.watch_room_page_title({ title: film.title })}</title>
+  <title>{data.film.title} - Watch Room</title>
 </svelte:head>
 
 <svelte:document onfullscreenchange={handleFullscreenChange} />
@@ -104,9 +132,9 @@
         onmousemove={handleMouseMove}
       >
         <VideoPlayer
-          src={film.src}
-          poster={film.poster}
-          title={film.title}
+          src={data.film.src}
+          poster={data.film.poster}
+          title={data.film.title}
         />
 
         <!-- Standard fullscreen button (Normal mode) -->
@@ -163,7 +191,13 @@
                   {/if}
                 </div>
               {/if}
-              <Chat variant="watch-room" />
+              {#if groupChannelId}
+                <Chat
+                  variant="watch-room"
+                  {groupChannelId}
+                  {roomInviteUrl}
+                />
+              {/if}
               {#if isVoiceCallActive}
                 <button
                   class="speaker-lock-btn"
@@ -198,8 +232,11 @@
       </div>
 
       <div class="film-info">
-        <h2>{film.title}</h2>
+        <h2>{data.film.title}</h2>
       </div>
+      {#if fullscreenError}
+        <p class="watch-error" role="alert">{fullscreenError}</p>
+      {/if}
     </section>
 
     <!-- Normal sidebar chat -->
@@ -215,7 +252,13 @@
             {/if}
           </div>
         {/if}
-        <Chat variant="watch-room" />
+        {#if groupChannelId}
+          <Chat
+            variant="watch-room"
+            {groupChannelId}
+            {roomInviteUrl}
+          />
+        {/if}
         {#if isVoiceCallActive}
           <button
             class="speaker-lock-btn"
@@ -240,3 +283,11 @@
     </aside>
   </div>
 </main>
+
+<style>
+  .watch-error {
+    margin: 0.75rem 0;
+    color: #fca5a5;
+    font-size: 0.9rem;
+  }
+</style>
