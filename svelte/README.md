@@ -37,6 +37,7 @@ The checked-in `example/oidc.toml` redirects successful logins to the Docker app
 `http://localhost:3000/`. When using the Svelte dev server instead, set
 `PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` and change
 `post_login_redirect` in `example/oidc.toml` to `http://localhost:5173/`.
+For a deployed web app, set `ORIGIN` to its public origin (including `https://` when applicable).
 
 ## User interaction
 

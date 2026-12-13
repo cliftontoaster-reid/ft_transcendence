@@ -1,5 +1,6 @@
 use crate::state::{AppState, ConnId};
 use dionysus_proto::dionysus::chat::v1::{ClientFrame, ServerFrame};
+use dionysus_proto::dionysus::user::v1::{User, UserId};
 use futures_util::{SinkExt, StreamExt};
 use std::{
   env,
@@ -115,7 +116,7 @@ pub async fn handle_connection(stream: TcpStream, state: AppState) {
   }
 
   let affected = state.remove_connection(conn_id).await;
-  for channel_id in affected {
+  for (channel_id, user_id) in affected {
     let frame = ServerFrame {
       payload: Some(
         dionysus_proto::dionysus::chat::v1::server_frame::Payload::Left(
@@ -125,7 +126,9 @@ pub async fn handle_connection(stream: TcpStream, state: AppState) {
                 value: channel_id.clone().into(),
               }),
             }),
-            user_id: None,
+            user_id: Some(UserId {
+              value: Some(dionysus_proto::dionysus::common::v1::Uuid { value: user_id }),
+            }),
           },
         ),
       ),
@@ -154,7 +157,23 @@ async fn dispatch(
         return Err("user_id does not match the authenticated session".to_string());
       }
       state
-        .identify(conn_id, authenticated_user_id.to_vec(), None)
+        .identify(
+          conn_id,
+          authenticated_user_id.to_vec(),
+          Some(User {
+            id: Some(UserId {
+              value: Some(dionysus_proto::dionysus::common::v1::Uuid {
+                value: authenticated_user_id.to_vec(),
+              }),
+            }),
+            username: String::new(),
+            display_name: String::new(),
+            bio: String::new(),
+            avatar_url: String::new(),
+            age: None,
+            banner_url: String::new(),
+          }),
+        )
         .await;
       Ok(())
     }
@@ -204,22 +223,23 @@ async fn dispatch(
         .and_then(|r| r.value)
         .map(|u| u.value.to_vec())
         .ok_or("missing channel_id")?;
-      let user_id = state.leave(conn_id, &channel_id).await?;
-      let frame = ServerFrame {
-        payload: Some(SPayload::Left(
-          dionysus_proto::dionysus::chat::v1::UserLeft {
-            channel_id: Some(dionysus_proto::dionysus::room::v1::RoomId {
-              value: Some(dionysus_proto::dionysus::common::v1::Uuid {
-                value: channel_id.clone().into(),
+      if let Some(user_id) = state.leave(conn_id, &channel_id).await? {
+        let frame = ServerFrame {
+          payload: Some(SPayload::Left(
+            dionysus_proto::dionysus::chat::v1::UserLeft {
+              channel_id: Some(dionysus_proto::dionysus::room::v1::RoomId {
+                value: Some(dionysus_proto::dionysus::common::v1::Uuid {
+                  value: channel_id.clone().into(),
+                }),
               }),
-            }),
-            user_id: Some(dionysus_proto::dionysus::user::v1::UserId {
-              value: Some(dionysus_proto::dionysus::common::v1::Uuid { value: user_id }),
-            }),
-          },
-        )),
-      };
-      state.broadcast(&channel_id, frame).await;
+              user_id: Some(UserId {
+                value: Some(dionysus_proto::dionysus::common::v1::Uuid { value: user_id }),
+              }),
+            },
+          )),
+        };
+        state.broadcast(&channel_id, frame).await;
+      }
       Ok(())
     }
     Payload::Send(send) => {
