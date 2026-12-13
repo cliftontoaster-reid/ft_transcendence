@@ -52,6 +52,65 @@ test.describe('Home and navigation', () => {
 		await expect(page.locator('#mobile-nav-drawer')).toHaveCount(0);
 		await expect(page.locator('.home-layout')).toBeVisible();
 	});
+
+	test('home contacts panel matches the chat conversation height responsively', async ({ page }) => {
+		await page.setViewportSize({ width: 768, height: 844 });
+		await page.goto('/');
+
+		const conversation = page.locator('.chat-container > .conversation');
+		const contactsPanel = page.locator(
+			'.chat-container > .contacts-sidebar.embedded .contacts-panel'
+		);
+		await expect(conversation).toBeVisible();
+		await expect(contactsPanel).toBeVisible();
+
+		for (const width of [768, 390]) {
+			await page.setViewportSize({ width, height: 844 });
+			const conversationBox = await conversation.boundingBox();
+			const contactsBox = await contactsPanel.boundingBox();
+			if (!conversationBox || !contactsBox) {
+				throw new Error('Chat panel dimensions are unavailable');
+			}
+			expect(Math.abs(conversationBox.height - contactsBox.height)).toBeLessThan(1);
+		}
+	});
+
+	test('home chat composer does not overlap contacts on narrow screens', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 780 });
+		await page.goto('/');
+
+		const conversation = page.locator('.chat-container > .conversation');
+		const input = page.locator('.chat-input-form input');
+		const emojiButton = page.locator('.chat-input-form .emoji-toggle');
+		const sendButton = page.locator('.chat-input-form button[type="submit"]');
+		const contactsPanel = page.locator(
+			'.chat-container > .contacts-sidebar.embedded .contacts-panel'
+		);
+
+		for (const width of [320, 390]) {
+			await page.setViewportSize({ width, height: 780 });
+			const [conversationBox, inputBox, emojiBox, sendBox, contactsBox] =
+				await Promise.all([
+					conversation.boundingBox(),
+					input.boundingBox(),
+					emojiButton.boundingBox(),
+					sendButton.boundingBox(),
+					contactsPanel.boundingBox()
+				]);
+			if (!conversationBox || !inputBox || !emojiBox || !sendBox || !contactsBox) {
+				throw new Error('Chat composer dimensions are unavailable');
+			}
+
+			expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(emojiBox.x + 1);
+			expect(emojiBox.x + emojiBox.width).toBeLessThanOrEqual(sendBox.x + 1);
+			expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(
+				conversationBox.x + conversationBox.width + 1
+			);
+			expect(conversationBox.x + conversationBox.width).toBeLessThanOrEqual(
+				contactsBox.x + 1
+			);
+		}
+	});
 });
 
 test.describe('Movie and login flows', () => {
