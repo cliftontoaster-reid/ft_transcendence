@@ -59,12 +59,12 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps
+        run: bunx playwright install --with-deps chrome firefox webkit
 
       - name: Build and run Playwright tests
         run: bun run test:e2e
         # svelte/package.json:test:e2e -> playwright install && playwright test
-        # now runs via bun: bunx playwright install + bunx playwright test
+        # now runs via bun: bunx playwright install chrome firefox webkit + bunx playwright test
         # playwright.config.ts: webServer runs `bun run build && bun run preview` on port 4173
         # and testMatch is **/*.e2e.{ts,js}
 

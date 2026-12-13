@@ -17,7 +17,7 @@
   );
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
-  let chatOverlay: HTMLDivElement;
+  let chatOverlay = $state<HTMLDivElement | undefined>(undefined);
   let isFullscreen = $state(false);
   let fullscreenError = $state('');
   let showOverlayChat = $state(false);
