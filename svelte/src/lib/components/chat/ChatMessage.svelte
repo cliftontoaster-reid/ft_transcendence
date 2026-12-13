@@ -10,7 +10,8 @@
 		isEmojiPickerOpen,
 		onToggleEmojiPicker,
 		onReply,
-		onReact
+		onReact,
+		onOpenProfile
 	}: {
 		message: ChatMessageData;
 		isOwn: boolean;
@@ -18,6 +19,7 @@
 		onToggleEmojiPicker: () => void;
 		onReply: () => void;
 		onReact: (emoji: string) => void;
+		onOpenProfile: () => void;
 	} = $props();
 
 	let reactionButton = $state<HTMLButtonElement | null>(null);
@@ -30,6 +32,7 @@
 	}
 
 	const pickerId = $derived(`reaction-emoji-picker-${message.id}`);
+	const messageParts = $derived(message.text.split(/(https?:\/\/[^\s]+)/g));
 	const dateLocale = $derived.by(() => {
 		const locale = getLocale();
 		if (locale === 'fr') return 'fr-FR';
@@ -39,8 +42,22 @@
 </script>
 
 <div class="message" class:user={isOwn} class:other={!isOwn} class:edited={message.edited}>
-	<span class="sender">{message.senderName}</span>
-	<p class="message-text">{message.text}</p>
+	{#if !isOwn && message.senderId !== 'unknown'}
+		<button class="sender sender-link" type="button" onclick={onOpenProfile}>
+			{message.senderName}
+		</button>
+	{:else}
+		<span class="sender">{message.senderName}</span>
+	{/if}
+	<p class="message-text">
+		{#each messageParts as part, index (`${index}-${part}`)}
+			{#if /^https?:\/\//i.test(part)}
+				<a href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+			{:else}
+				{part}
+			{/if}
+		{/each}
+	</p>
 	{#if message.edited}
 		<span class="edited-badge">{m.chat_message_edited_badge()}</span>
 	{/if}
@@ -121,10 +138,31 @@
 		opacity: 0.7;
 	}
 
+	.sender-link {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.sender-link:hover,
+	.sender-link:focus-visible {
+		opacity: 1;
+		text-decoration: underline;
+	}
+
 	.message-text {
 		margin: 0;
 		white-space: pre-wrap;
 		word-wrap: break-word;
+	}
+
+	.message-text a {
+		color: inherit;
+		text-decoration: underline;
+		overflow-wrap: anywhere;
 	}
 
 	.edited-badge {

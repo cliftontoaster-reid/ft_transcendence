@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { replaceState } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { isUuid } from '$lib/uuid';
   import type { PageData } from './$types';
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
@@ -7,6 +10,11 @@
 
   let { data }: { data: PageData } = $props();
 
+  let roomId = $state<string | null>(null);
+  let roomInviteUrl = $state('');
+  const groupChannelId = $derived(
+    roomId ? `watch:${roomId.replaceAll('-', '').toLowerCase()}` : null
+  );
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
   let chatOverlay: HTMLDivElement;
@@ -31,6 +39,23 @@
 
   let mouseTimer: ReturnType<typeof setTimeout> | undefined;
   let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onMount(() => {
+    const url = new URL(window.location.href);
+    const requestedRoomId = url.searchParams.get('room');
+    const selectedRoomId =
+      requestedRoomId && isUuid(requestedRoomId)
+        ? requestedRoomId.toLowerCase()
+        : crypto.randomUUID();
+
+    if (requestedRoomId !== selectedRoomId) {
+      url.searchParams.set('room', selectedRoomId);
+      replaceState(`${url.pathname}${url.search}${url.hash}`, {});
+    }
+
+    roomId = selectedRoomId;
+    roomInviteUrl = url.toString();
+  });
 
   async function toggleFullscreen() {
     fullscreenError = '';
@@ -165,7 +190,13 @@
                   {/if}
                 </div>
               {/if}
-              <Chat variant="watch-room" />
+              {#if groupChannelId}
+                <Chat
+                  variant="watch-room"
+                  {groupChannelId}
+                  {roomInviteUrl}
+                />
+              {/if}
               {#if isVoiceCallActive}
                 <button
                   class="speaker-lock-btn"
@@ -220,7 +251,13 @@
             {/if}
           </div>
         {/if}
-        <Chat variant="watch-room" />
+        {#if groupChannelId}
+          <Chat
+            variant="watch-room"
+            {groupChannelId}
+            {roomInviteUrl}
+          />
+        {/if}
         {#if isVoiceCallActive}
           <button
             class="speaker-lock-btn"
