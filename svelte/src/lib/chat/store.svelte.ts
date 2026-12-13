@@ -68,21 +68,41 @@ export class ChatStore {
 	isConnected = $state(false);
 	connectionError = $state<string | null>(null);
 	unsubscribe: (() => void) | null = null;
+	unreadDirectMessages = $state<Record<string, boolean>>({});
+	onlineUsers = $state<Record<string, boolean>>({});
+	private subscribedFriendDMs = new Map<string, string>();
+	private activeConsumers = 0;
+	private connectPromise: Promise<void> | null = null;
 
 	// Track known users by ID
 	knownUsers = $state<Record<string, KnownUser>>({});
 
+	retain() {
+		this.activeConsumers++;
+	}
+
+	release() {
+		this.activeConsumers = Math.max(0, this.activeConsumers - 1);
+		if (this.activeConsumers === 0) this.disconnect();
+	}
+
 	async connect(userId: Uint8Array, token: string, username: string = 'Moi') {
+		if (this.isConnected) return;
+		if (this.connectPromise) return this.connectPromise;
+
 		this.currentUserName = username;
 		this.currentUserId = uuidToString(userId);
 
 		this.unsubscribe = this.client.on((event) => this.handleEvent(event));
 
+		this.connectPromise = this.client.connect(userId, token);
 		try {
-			await this.client.connect(userId, token);
+			await this.connectPromise;
 		} catch (e) {
 			this.connectionError = e instanceof Error ? e.message : 'Connection failed';
 			throw e;
+		} finally {
+			this.connectPromise = null;
 		}
 	}
 
@@ -92,6 +112,10 @@ export class ChatStore {
 				const id = normalizeUserId(user.id);
 				return [id, { ...user, id }];
 			})
+		);
+		this.syncFriendDMSubscriptions();
+		this.unreadDirectMessages = Object.fromEntries(
+			Object.entries(this.unreadDirectMessages).filter(([userId]) => this.knownUsers[userId])
 		);
 		for (const [channelId, messages] of Object.entries(this.messagesByChannel)) {
 			this.messagesByChannel[channelId] = messages.map((message) => ({
@@ -114,13 +138,21 @@ export class ChatStore {
 			case 'connected':
 				this.isConnected = true;
 				this.connectionError = null;
-				this.client.joinChannel(
-					new TextEncoder().encode(this.currentChannelId ?? 'global')
-				);
+				this.client.joinChannel(new TextEncoder().encode('global'));
+				if (
+					this.currentChannelId &&
+					this.currentChannelId !== 'global' &&
+					!this.subscribedFriendDMs.has(this.currentChannelId)
+				) {
+					this.client.joinChannel(new TextEncoder().encode(this.currentChannelId));
+				}
+				this.syncFriendDMSubscriptions(false);
+				this.joinFriendDMChannels();
 				break;
 
 			case 'disconnected':
 				this.isConnected = false;
+				this.onlineUsers = {};
 				break;
 
 			case 'error':
@@ -167,6 +199,14 @@ export class ChatStore {
 		const channelId = isGlobal ? 'global' : new TextDecoder().decode(channelIdBytes);
 		const channelName = snapshot.room.name || 'Unknown';
 		const isDM = channelId.startsWith('dm:');
+		if (isGlobal) {
+			this.onlineUsers = Object.fromEntries(
+				(snapshot.room.participant || [])
+					.map((participant) => userIdToString(participant.id))
+					.filter((userId) => userId !== 'unknown')
+					.map((userId) => [userId, true])
+			);
+		}
 
 		// Track users from participants
 		for (const participant of snapshot.room.participant || []) {
@@ -241,6 +281,7 @@ export class ChatStore {
 
 		const senderId = userIdToString(msg.senderId);
 		const senderName = this.nameForUser(senderId);
+		const dmFriendId = this.friendIdForDMChannel(channelId);
 
 		if (!this.knownUsers[senderId]) {
 			this.knownUsers[senderId] = { id: senderId, name: senderName };
@@ -272,6 +313,57 @@ export class ChatStore {
 		const messages = this.messagesByChannel[channelId] || [];
 		messages.push(chatMessage);
 		this.messagesByChannel[channelId] = [...messages];
+
+		if (dmFriendId && senderId === dmFriendId && !chatMessage.isOwn) {
+			if (this.currentChannelId === channelId) {
+				delete this.unreadDirectMessages[dmFriendId];
+			} else {
+				this.unreadDirectMessages[dmFriendId] = true;
+			}
+		}
+	}
+
+	private friendIdForDMChannel(channelId: string): string | null {
+		if (!channelId.startsWith('dm:') || !this.currentUserId) return null;
+		const participants = channelId.slice(3).split(':');
+		if (participants.length !== 2) return null;
+		const currentUserId = normalizeUserId(this.currentUserId);
+		if (!participants.includes(currentUserId)) return null;
+		const friendId = participants.find((userId) => userId !== currentUserId);
+		return friendId && this.knownUsers[friendId] ? friendId : null;
+	}
+
+	private syncFriendDMSubscriptions(joinChannels = true) {
+		if (!this.currentUserId) return;
+
+		const friendIds = new Set(
+			Object.keys(this.knownUsers).filter((userId) => userId !== this.currentUserId)
+		);
+
+		for (const [channelId, friendId] of this.subscribedFriendDMs) {
+			if (!friendIds.has(friendId)) {
+				if (this.client.isConnected) {
+					this.client.leaveChannel(new TextEncoder().encode(channelId));
+				}
+				this.subscribedFriendDMs.delete(channelId);
+				if (this.currentChannelId === channelId) this.switchToGlobalChat();
+			}
+		}
+
+		for (const friendId of friendIds) {
+			const channelId = createDMChannelId(this.currentUserId!, friendId);
+			if (this.subscribedFriendDMs.has(channelId)) continue;
+			this.subscribedFriendDMs.set(channelId, friendId);
+			if (joinChannels && this.client.isConnected) {
+				this.client.joinChannel(new TextEncoder().encode(channelId));
+			}
+		}
+	}
+
+	private joinFriendDMChannels() {
+		for (const channelId of this.subscribedFriendDMs.keys()) {
+			this.client.joinChannel(new TextEncoder().encode(channelId));
+		}
 	}
 
 	private handleEdited(edited: MessageEdited) {
@@ -316,8 +408,12 @@ export class ChatStore {
 		// Track the user who joined
 		const userId = userIdToString(joined.user.id);
 		const userName =
-			joined.user.displayName || joined.user.username || this.nameForUser(userId);
+			joined.user.displayName ||
+			joined.user.username ||
+			this.knownUsers[userId]?.name ||
+			this.nameForUser(userId);
 		this.knownUsers[userId] = { id: userId, name: userName };
+		if (channelId === 'global') this.onlineUsers[userId] = true;
 	}
 
 	private handleLeft(left: UserLeft) {
@@ -330,6 +426,7 @@ export class ChatStore {
 			channelIdBytes.every((b, i) => b === globalBytes[i]);
 		const channelId = isGlobal ? 'global' : new TextDecoder().decode(channelIdBytes);
 		const userId = uuidToString(left.userId.value.value);
+		if (channelId === 'global') delete this.onlineUsers[userId];
 		const channel = this.channels[channelId];
 		if (channel) {
 			const participants = channel.participants.filter((p) => p !== userId);
@@ -396,6 +493,26 @@ export class ChatStore {
 		this.client.sendMessage(channelId, text.trim(), repliesToBytes);
 	}
 
+	sendDirectMessage(userId: string, text: string) {
+		if (!this.currentUserId || !this.isConnected) {
+			throw new Error('Chat is not connected.');
+		}
+
+		const normalizedUserId = normalizeUserId(userId);
+		if (
+			normalizedUserId === this.currentUserId ||
+			!this.knownUsers[normalizedUserId] ||
+			!text.trim()
+		) {
+			throw new Error('A friend and a message are required.');
+		}
+
+		const channelId = createDMChannelId(this.currentUserId, normalizedUserId);
+		const encodedChannelId = new TextEncoder().encode(channelId);
+		this.client.joinChannel(encodedChannelId);
+		this.client.sendMessage(encodedChannelId, text.trim());
+	}
+
 	deleteMessage(messageId: string) {
 		if (!this.currentChannelId) return;
 
@@ -426,6 +543,7 @@ export class ChatStore {
 		if (normalizedUserId === this.currentUserId) return;
 		const channelId = createDMChannelId(this.currentUserId, normalizedUserId);
 		this.joinChannel(channelId);
+		delete this.unreadDirectMessages[normalizedUserId];
 	}
 
 	disconnect() {
