@@ -84,24 +84,20 @@ Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)
 - **Rust & WebSockets / Protobuf:** Used for fast backend processing, low-latency real-time events in chat and watch rooms, and structured message payloads.
 - **Docker, Docker Compose & Reverse Proxy:** Ensures reproducible local and evaluation runs via `docker compose up` with centralized routing and HTTPS termination.
 
-### Architecture Overview
+
+---
+
+## 4. Architecture Overview
+
 The client browser communicates over HTTPS/WSS with the reverse proxy, which routes web traffic to the **SvelteKit 5** frontend (handling SSR and client-side rendering) and API/WebSocket traffic to the **Rust** backend. Structured messages between client and server are serialized using **Protocol Buffers (Protobuf)**, while persistent application data is stored in the relational database through the ORM layer.
 
 - **Interactive Repository Diagram:** [View on GitDiagram](https://gitdiagram.com/cliftontoaster-reid/ft_transcendence)
 
----
 
-## 4. Database Schema
+### Database Schema
 
 **[À COMPLÉTER]**
 
-| Table | Key Columns | Description & Relations |
-| :--- | :--- | :--- |
-| `users` | `id` (PK), `username`, `email`, `password_hash`, `avatar_url`, `oauth_provider`, `oauth_id`, `status`, `created_at` | Stores user accounts, credentials/OAuth identifiers, profile metadata, and online presence. |
-| `friendships` | `id` (PK), `user_id` (FK -> `users.id`), `friend_id` (FK -> `users.id`), `status`, `created_at` | Manages friend requests and accepted contacts between users. |
-| `messages` | `id` (PK), `sender_id` (FK -> `users.id`), `receiver_id` (FK -> `users.id`, nullable), `room_id` (FK -> `watch_rooms.id`, nullable), `content`, `is_read`, `created_at` | Stores both direct private messages (including Watch Room invites) and live Watch Room chat messages. |
-| `movies` / `media` | `id` (PK), `title`, `description`, `genre`, `duration`, `video_url`, `thumbnail_url` | Stores catalog entries available for browsing, search, and synchronized playback. |
-| `watch_rooms` | `id` (PK), `host_id` (FK -> `users.id`), `movie_id` (FK -> `movies.id`), `current_time`, `is_playing`, `created_at` | Tracks active collaborative viewing rooms and synchronized playback state. |
 
 ---
 
