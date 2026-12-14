@@ -11,16 +11,16 @@
 
 | Member | Login | Role(s) | Key Responsibilities |
 | :--- | :--- | :--- | :--- |
-| Léo | `lfiorell` | Product Owner (PO) / Developer | Product vision, backlog prioritization, backend/real-time & core platform features |
-| Aurélia | `aurgeorg` | Project Manager (PM) / Developer | Sprint coordination, subject/module compliance, QA & Playwright testing, i18n, frontend UI |
-| Julien | `jfranc` | Technical Lead / Architect | System architecture, stack choices, Watch Room & chat UI, search bar & carousel, code reviews |
-| Bastien | `bozil` | Developer | User management, authentication, Discord OAuth 2.0, profiles, friends system & Watch Room invites |
+| Bastien | `bozil` | Product Owner / Developer | Product presentation & user flow, user management, auth, Discord OAuth 2.0, profiles & friends |
+| Aurélia | `aurgeorg` | Project Manager / Developer | Sprint coordination, subject/module compliance, QA & Playwright testing, i18n, frontend UI |
+| Léo | `lfiorell` | Technical Lead / Developer | Technical architecture, backend/real-time/database & core platform features |
+| Julien | `jfranc` | Developer | Frontend UI (Watch Room & chat UI, search bar, carousel), frontend tooling & code reviews |
 
 ---
 
 ### Team Contributions
 
-## Bastien (`bozil`) — Developer
+## Bastien (`bozil`) — Product Owner (PO) / Developer
 
 Contributions to **IV.1 Web — User interaction** and **IV.2 User Management**:
 
@@ -42,7 +42,7 @@ Contributions to **IV.1 Web — User interaction** and **IV.2 User Management**:
 
 ---
 
-## Julien (`jfranc`) — Technical Lead & Architect
+## Julien (`jfranc`) — Developer
 
 Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)**:
 
@@ -53,7 +53,7 @@ Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)
 
 ---
 
-## Léo (`lfiorell`) — Product Owner & Developer
+## Léo (`lfiorell`) — Technical Lead & Architect / Developer
 **[À COMPLÉTER]**
 
 
