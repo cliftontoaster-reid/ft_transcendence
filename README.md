@@ -54,6 +54,10 @@ Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)
 ---
 
 ## Léo (`lfiorell`) — Product Owner & Developer
+**[À COMPLÉTER]**
+
+
+
 
 
 ---
@@ -195,3 +199,32 @@ docker compose build
 
 # Start the application
 docker compose up
+```
+
+---
+
+## 7. Features List
+
+| Feature | Description | Owner(s) |
+| :--- | :--- | :--- |
+| **User Authentication & Profiles** | User registration, secure login, session management, and customizable user profiles with avatars. | `bozil`, `lfiorell` |
+| **Contacts & Social System** | Search users, send/accept friend requests, view online status, and share movie recommendations with contacts. | `bozil` |
+| **Collaborative Watch Rooms** | Join synchronized watch rooms with real-time playback and live room chat. | `jfranc`, `aurgeorg` |
+| **Real-Time Chat** | Instant messaging inside watch rooms and direct messages between connected users via WebSockets. | `jfranc`, `aurgeorg`, `lfiorell` |
+| **Movie Catalog & Search** | Browse available films via interactive carousels, view movie details, and search titles across the platform. | `jfranc`, `lfiorell` |
+| **Internationalization (i18n)** | Full multi-language interface support (English, French, Spanish) powered by Paraglide. | `aurgeorg` |
+| **Legal & Privacy Pages** | Accessible Privacy Policy and Terms of Service pages integrated into the platform. | `aurgeorg` |
+
+## 8. Resources
+
+
+### Documentation & References
+- [SvelteKit Documentation](https://svelte.dev/docs/kit)
+- [Paraglide JS (i18n)](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)
+- [Rust Book](https://doc.rust-lang.org/book/)
+- [Rust link] https://rustlink.io/home
+- [Playwright Documentation](https://playwright.dev/docs/intro)
+
+GitHub Copilot: Used for automated code reviews, identifying potential bugs, and suggesting refactoring improvements across pull requests.
+
+
