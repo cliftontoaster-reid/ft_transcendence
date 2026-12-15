@@ -1,7 +1,6 @@
 <script lang="ts">
-	// ce fichier sert à afficher un sélecteur d'emoji dans le chat.
-	//  Il est utilisé par le composant ChatInput.svelte 
-	// pour permettre aux utilisateurs de choisir des emojis à insérer dans leurs messages.
+	// Display an emoji picker in the chat.
+	// ChatInput.svelte uses it to let users choose emojis to insert into their messages.
 	import { searchChatEmojis } from '$lib/chat/emoji';
 	import * as m from '$lib/paraglide/messages.js';
 	import { tick } from 'svelte';

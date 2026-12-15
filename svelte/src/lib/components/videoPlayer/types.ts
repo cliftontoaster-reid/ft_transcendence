@@ -6,18 +6,18 @@ export interface PlayerTrack {
 }
 
 export interface VideoPlayerProps {
-  /** URL du fichier vidéo (HLS, MP4, etc.) */
+  /** Video file URL (HLS, MP4, etc.) */
   src: string;
-  /** Image de couverture/poster */
+  /** Cover image / poster */
   poster?: string;
-  /** Titre affiché dans l'overlay */
+  /** Title displayed in the overlay */
   title?: string;
-  /** Sous-titres optionnels */
+  /** Optional subtitles */
   tracks?: PlayerTrack[];
-  /** Activer le mode automatique à la lecture */
+  /** Automatically start playback */
   autoplay?: boolean;
-  /** Action au clic sur le bouton Retour (si présent) */
+  /** Callback for the Back button, when present */
   onBack?: () => void;
-  /** Événement déclenché quand la vidéo se termine */
+  /** Event fired when the video ends */
   onEnded?: () => void;
 }
