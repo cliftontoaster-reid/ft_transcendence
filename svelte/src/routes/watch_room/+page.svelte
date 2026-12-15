@@ -2,12 +2,10 @@
   import Chat from '$lib/components/chat/Chat.svelte';
   import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
   import '$lib/components/chat/css/watch-room.scss';
+  import type { PageData } from './$types';
 
-  const film = {
-    title: "Never Gonna Give You Up",
-    src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    poster: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800"
-  };
+  let { data }: { data: PageData } = $props();
+  const film = $derived(data.film);
 
   let isContactsOpen = $state(true);
   let playerContainer: HTMLDivElement;
@@ -32,6 +30,10 @@
 
   let mouseTimer: ReturnType<typeof setTimeout> | undefined;
   let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function handleBack() {
+    history.back();
+  }
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -91,6 +93,9 @@
 
 <main class="watch-page">
   <div class="top-bar">
+    <button class="back-btn" onclick={handleBack}>
+      ← Retour au catalogue
+    </button>
     <h1 class="room-title">Watch Room</h1>
   </div>
 
