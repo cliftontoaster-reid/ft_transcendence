@@ -15,13 +15,13 @@
   let isFullscreen = $state(false);
   let showOverlayChat = $state(false);
 
-  // Active speaker state (set to { name: currentSpeakerName } when someone speaks, or null when silent)
-  let isVoiceCallActive = $state(true);
-  let isSpeakerLocked = $state(false);
-  let activeSpeaker = $state<{ name: string } | null>(null);
-  const activeSpeakerInitial = $derived(
-    activeSpeaker?.name?.trim().charAt(0).toUpperCase() || ''
-  );
+  // [FACETIME / SPEAKER STATE]
+  // let isVoiceCallActive = $state(true);
+  // let isSpeakerLocked = $state(false);
+  // let activeSpeaker = $state<{ name: string } | null>(null);
+  // const activeSpeakerInitial = $derived(
+  //   activeSpeaker?.name?.trim().charAt(0).toUpperCase() || ''
+  // );
 
   // Mouse coordinates and visibility states
   let mouseX = $state(0);
@@ -127,7 +127,7 @@
             style="left: {mouseX}px; top: {mouseY}px;"
           ></div>
 
-          <!-- Pinned locked speaker glides left when chat + contacts are open, and glides back when chat leaves -->
+          <!-- [FACETIME / PINNED FULLSCREEN SPEAKER]
           {#if isVoiceCallActive && isSpeakerLocked}
             <div
               class="speaker-rect locked fullscreen-pinned"
@@ -142,6 +142,7 @@
               {/if}
             </div>
           {/if}
+          -->
 
           <!-- Fullscreen chat overlay with spotlight effect -->
           <div
@@ -152,6 +153,7 @@
             style="--mouse-x: {chatMouseX}px; --mouse-y: {chatMouseY}px;"
           >
             <div class="chat-wrapper-inner">
+              <!-- [FACETIME / OVERLAY SPEAKER]
               {#if isVoiceCallActive && !isSpeakerLocked}
                 <div class="speaker-rect">
                   {#if activeSpeaker}
@@ -162,7 +164,9 @@
                   {/if}
                 </div>
               {/if}
+              -->
               <Chat variant="watch-room" />
+              <!-- [FACETIME / OVERLAY LOCK BUTTON]
               {#if isVoiceCallActive}
                 <button
                   class="speaker-lock-btn"
@@ -175,6 +179,7 @@
                   {isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
                 </button>
               {/if}
+              -->
               <button
                 class="contacts-toggle-tab"
                 onclick={() => (isContactsOpen = !isContactsOpen)}
@@ -204,6 +209,7 @@
     <!-- Normal sidebar chat -->
     <aside class="chat-sidebar" aria-label="Watch room chat">
       <div class="chat-wrapper-inner">
+        <!-- [FACETIME / SIDEBAR SPEAKER]
         {#if isVoiceCallActive}
           <div class="speaker-rect" class:locked={isSpeakerLocked}>
             {#if activeSpeaker}
@@ -214,7 +220,9 @@
             {/if}
           </div>
         {/if}
+        -->
         <Chat variant="watch-room" />
+        <!-- [FACETIME / SIDEBAR LOCK BUTTON]
         {#if isVoiceCallActive}
           <button
             class="speaker-lock-btn"
@@ -227,6 +235,7 @@
             {isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
           </button>
         {/if}
+        -->
         <button
           class="contacts-toggle-tab"
           onclick={() => (isContactsOpen = !isContactsOpen)}
