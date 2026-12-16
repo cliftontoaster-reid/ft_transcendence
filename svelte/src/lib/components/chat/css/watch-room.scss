@@ -38,9 +38,11 @@
       right: 12px;
     }
 
+    /* [FACETIME / SPEAKER LOCK BUTTON]
     .speaker-lock-btn {
       right: 48px;
     }
+    */
   }
 }
 
@@ -106,9 +108,9 @@
 }
 
 /* ==========================================================================
-   Centered 16:9 Active-Speaker Rectangle (Hover Gradient Reveal & Lock)
+   [FACETIME / SPEAKER] Centered 16:9 Active-Speaker Rectangle
    ========================================================================== */
-
+/*
 .speaker-rect {
   position: absolute;
   top: 80px;
@@ -149,8 +151,6 @@
   }
 }
 
-/* Default pinned position matches contacts-closed (200px from right edge);
-   glides left only while fullscreen chat AND contacts are open */
 .player-wrapper .speaker-rect.fullscreen-pinned,
 .speaker-rect.fullscreen-pinned {
   top: 80px;
@@ -198,6 +198,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+*/
 
 /* ==========================================================================
    Buttons & Controls
@@ -236,6 +237,7 @@
   }
 }
 
+/* [FACETIME / SPEAKER LOCK BUTTON]
 .speaker-lock-btn {
   position: absolute;
   top: 14px;
@@ -274,6 +276,7 @@
 .fullscreen-chat-overlay.contacts-hidden .speaker-lock-btn {
   right: 48px;
 }
+*/
 
 .contacts-toggle-tab {
   position: absolute;
