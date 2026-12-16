@@ -2,9 +2,4 @@
 *.lock
 .dslp/state*
 
-# Local example media
-example/data/*.mp4
-example/data/**/*.mp4
-# Local example media
-example/data/*.mp4
-example/data/**/*.mp4
+example/data/

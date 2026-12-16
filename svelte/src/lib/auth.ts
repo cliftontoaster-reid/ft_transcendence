@@ -1,11 +1,20 @@
 import { env } from '$env/dynamic/public';
 
-const authUrl = (env.PUBLIC_AUTH_URL ?? '').replace(/\/$/, '');
+const authUrl = (env.PUBLIC_AUTH_URL ?? 'http://localhost:8000').replace(/\/$/, '');
 
 export function providerLoginUrl(provider: 'google' | 'discord'): string {
-	const callback = env.PUBLIC_AUTH_CALLBACK_URL ?? 'http://localhost:5173/auth/callback';
-	const params = new URLSearchParams({ redirect_uri: callback });
-	return `${authUrl}/auth/login/${provider}?${params.toString()}`;
+	return `/api/auth/login/${provider}`;
+}
+
+export async function logout(): Promise<void> {
+	const response = await fetch(`${authUrl}/auth/logout`, {
+		method: 'POST',
+		credentials: 'include'
+	});
+
+	if (!response.ok) {
+		throw new Error(`Logout failed with status ${response.status}`);
+	}
 }
 
 export async function passwordLogin(email: string, password: string): Promise<void> {

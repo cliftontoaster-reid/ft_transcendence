@@ -1,10 +1,15 @@
 <script lang="ts">
+    import { goto } from '$app/navigation';
     import { enhance } from '$app/forms';
+    import { logout } from '$lib/auth';
     import ProfileCard from '$lib/components/ProfileCard.svelte';
     import { ageBrackets, ageLabels } from '$lib/profile';
+    import * as m from '$lib/paraglide/messages.js';
     import type { ActionData, PageData } from './$types';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
+    let loggingOut = $state(false);
+    let logoutError = $state('');
 
     // Shape comes from `user.proto` (User) and the `users` table of db.dbml.
     const profile = $derived(data.profile);
@@ -16,6 +21,8 @@
     let usernameStatus = $state<UsernameStatus>('idle');
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
+    let bannerUrlInput = $state<HTMLInputElement>();
+    let bannerFileInput = $state<HTMLInputElement>();
 
     function cancelUsernameCheck() {
         clearTimeout(timer);
@@ -53,33 +60,56 @@
         usernameStatus = 'idle';
     }
 
+    async function handleLogout() {
+        loggingOut = true;
+        logoutError = '';
+        try {
+            await logout();
+        } catch (error) {
+            console.error('Logout request failed', error);
+            logoutError = m.profile_logout_error();
+            loggingOut = false;
+            return;
+        }
+
+        await goto('/login', { invalidateAll: true });
+    }
+
+    function onBannerUrlInput() {
+        if (bannerUrlInput?.value.trim() && bannerFileInput) bannerFileInput.value = '';
+    }
+
+    function onBannerFileChange() {
+        if (bannerFileInput?.files?.length && bannerUrlInput) bannerUrlInput.value = '';
+    }
+
     $effect(() => cancelUsernameCheck);
 
-    const usernameHints: Partial<Record<UsernameStatus, string>> = {
-        checking: 'Checking…',
-        available: 'Username is available.',
-        taken: 'This username is already taken.',
-        invalid: 'Username must contain between 1 and 64 characters.'
-    };
+    function usernameHint(status: UsernameStatus): string | undefined {
+        if (status === 'checking') return m.profile_username_checking();
+        if (status === 'available') return m.profile_username_available();
+        if (status === 'taken') return m.profile_username_taken();
+        if (status === 'invalid') return m.profile_username_invalid();
+        return undefined;
+    }
 </script>
 
 <svelte:head>
-    <title>{profile.displayName} | Profile</title>
+    <title>{profile.displayName} | {m.profile_page_title_suffix()}</title>
 </svelte:head>
 
 <ProfileCard {profile}>
     {#snippet actions()}
-        {#if !data.setupUsername}
-            <button class="primary" type="button" onclick={toggleEditing}>
-                {editing ? 'Cancel' : 'Edit'}
-            </button>
-        {/if}
+        <button class="primary" type="button" onclick={toggleEditing}>
+            {editing ? m.profile_edit_cancel() : m.profile_edit_start()}
+        </button>
     {/snippet}
 
     {#if editing}
         <form
             class="edit-form"
             method="POST"
+            enctype="multipart/form-data"
             action="?/update"
             use:enhance={() =>
                 async ({ result, update }) => {
@@ -89,7 +119,7 @@
         >
             {#if data.setupUsername}
                 <input type="hidden" name="setup" value="username" />
-                <p class="intro">Choose a username to finish setting up your account.</p>
+                <p class="intro">{m.profile_setup_username_intro()}</p>
             {/if}
 
             {#if form?.message}
@@ -97,7 +127,7 @@
             {/if}
 
             <label>
-                Display name
+                {m.profile_edit_display_name()}
                 <input
                     name="display_name"
                     maxlength="256"
@@ -106,7 +136,7 @@
                 />
             </label>
             <label>
-                Username
+                {m.profile_edit_username()}
                 <input
                     name="username"
                     maxlength="64"
@@ -114,19 +144,19 @@
                     value={form?.values?.username ?? profile.username}
                     oninput={checkUsername}
                 />
-                {#if usernameHints[usernameStatus]}
+                {#if usernameHint(usernameStatus)}
                     <span
                         class="hint"
                         class:error={usernameStatus === 'taken' || usernameStatus === 'invalid'}
                         class:ok={usernameStatus === 'available'}
                         aria-live="polite"
                     >
-                        {usernameHints[usernameStatus]}
+                        {usernameHint(usernameStatus)}
                     </span>
                 {/if}
             </label>
             <label>
-                Avatar URL
+                {m.profile_edit_avatar_url()}
                 <input
                     name="avatar_url"
                     maxlength="2048"
@@ -134,11 +164,41 @@
                 />
             </label>
             <label>
-                Bio
+                {m.profile_avatar_image()}
+                <input
+                    name="avatar_file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                />
+                <span class="hint">{m.profile_image_file_hint()}</span>
+            </label>
+            <label>
+                {m.profile_banner_url()}
+                <input
+                    name="banner_url"
+                    maxlength="2048"
+                    value={form?.values?.banner_url ?? profile.bannerUrl}
+                    bind:this={bannerUrlInput}
+                    oninput={onBannerUrlInput}
+                />
+            </label>
+            <label>
+                {m.profile_banner_image()}
+                <input
+                    name="banner_file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    bind:this={bannerFileInput}
+                    onchange={onBannerFileChange}
+                />
+                <span class="hint">{m.profile_banner_source_hint()}</span>
+            </label>
+            <label>
+                {m.profile_edit_bio()}
                 <textarea name="bio" maxlength="500">{form?.values?.bio ?? profile.bio}</textarea>
             </label>
             <label>
-                Age bracket
+                {m.profile_age_bracket_label()}
                 <select name="age">
                     {#each ageBrackets as bracket (bracket)}
                         <option
@@ -152,10 +212,21 @@
             </label>
 
             <div class="form-actions">
-                <button class="primary" type="submit">Save</button>
+                <button class="primary" type="submit">{m.profile_edit_save()}</button>
             </div>
         </form>
     {/if}
+
+    {#snippet footer()}
+        <div class="logout-section">
+            {#if logoutError}
+                <p class="error" role="alert">{logoutError}</p>
+            {/if}
+            <button class="logout" type="button" onclick={handleLogout} disabled={loggingOut}>
+                {m.profile_logout()}
+            </button>
+        </div>
+    {/snippet}
 </ProfileCard>
 
 <style>
@@ -163,7 +234,7 @@
         box-sizing: border-box;
     }
 
-button {
+    button {
         border: none;
         border-radius: 999px;
         padding: 0.9rem 1.4rem;
@@ -172,35 +243,53 @@ button {
         transition: transform 0.15s ease;
     }
 
-button:hover {
+    button:hover {
         transform: translateY(-1px);
     }
 
-.primary {
+    .primary {
         background: #ff8a1d;
         color: #120d09;
     }
 
-@media (max-width: 760px) {
-button {
+    .logout {
+        background: transparent;
+        border: 1px solid rgba(255, 138, 29, 0.6);
+        color: #ffb06b;
+    }
+
+    .logout-section {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.75rem;
+    }
+
+    @media (max-width: 760px) {
+        button {
             width: 100%;
         }
-}
 
-.edit-form {
+        .logout-section {
+            width: 100%;
+        }
+    }
+
+    .edit-form {
         display: grid;
         gap: 14px;
         padding: 0 20px 20px;
+        color: #fff;
     }
 
-.edit-form label {
+    .edit-form label {
         display: grid;
         gap: 6px;
         font-size: 0.85rem;
         opacity: 0.85;
     }
 
-.edit-form input,
+    .edit-form input,
     .edit-form textarea,
     .edit-form select {
         font: inherit;
@@ -211,17 +300,17 @@ button {
         padding: 10px 12px;
     }
 
-.edit-form textarea {
+    .edit-form textarea {
         min-height: 96px;
         resize: vertical;
     }
 
-.form-actions {
+    .form-actions {
         display: flex;
         gap: 10px;
     }
 
-.error {
+    .error {
         color: #ff6b6b;
         margin: 0;
     }

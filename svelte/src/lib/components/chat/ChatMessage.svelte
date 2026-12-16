@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { ChatMessage as ChatMessageData } from '$lib/chat/store.svelte';
+	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import EmojiPicker from './EmojiPicker.svelte';
 
 	let {
@@ -8,7 +10,8 @@
 		isEmojiPickerOpen,
 		onToggleEmojiPicker,
 		onReply,
-		onReact
+		onReact,
+		onOpenProfile
 	}: {
 		message: ChatMessageData;
 		isOwn: boolean;
@@ -16,6 +19,7 @@
 		onToggleEmojiPicker: () => void;
 		onReply: () => void;
 		onReact: (emoji: string) => void;
+		onOpenProfile: () => void;
 	} = $props();
 
 	let reactionButton = $state<HTMLButtonElement | null>(null);
@@ -28,16 +32,37 @@
 	}
 
 	const pickerId = $derived(`reaction-emoji-picker-${message.id}`);
+	const messageParts = $derived(message.text.split(/(https?:\/\/[^\s]+)/g));
+	const dateLocale = $derived.by(() => {
+		const locale = getLocale();
+		if (locale === 'fr') return 'fr-FR';
+		if (locale === 'es') return 'es-ES';
+		return 'en-US';
+	});
 </script>
 
 <div class="message" class:user={isOwn} class:other={!isOwn} class:edited={message.edited}>
-	<span class="sender">{message.senderName}</span>
-	<p class="message-text">{message.text}</p>
+	{#if !isOwn && message.senderId !== 'unknown'}
+		<button class="sender sender-link" type="button" onclick={onOpenProfile}>
+			{message.senderName}
+		</button>
+	{:else}
+		<span class="sender">{message.senderName}</span>
+	{/if}
+	<p class="message-text">
+		{#each messageParts as part, index (`${index}-${part}`)}
+			{#if /^https?:\/\//i.test(part)}
+				<a href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+			{:else}
+				{part}
+			{/if}
+		{/each}
+	</p>
 	{#if message.edited}
-		<span class="edited-badge">édité</span>
+		<span class="edited-badge">{m.chat_message_edited_badge()}</span>
 	{/if}
 	<span class="timestamp">
-		{message.timestamp.toLocaleString('fr-FR', {
+		{message.timestamp.toLocaleString(dateLocale, {
 			day: '2-digit',
 			month: '2-digit',
 			year: 'numeric',
@@ -49,15 +74,20 @@
 		<button
 			bind:this={reactionButton}
 			type="button"
-			aria-label="Choisir une réaction"
-			title="Réagir"
+			aria-label={m.chat_message_reaction_choose_label()}
+			title={m.chat_message_react_title()}
 			aria-expanded={isEmojiPickerOpen}
 			aria-controls={isEmojiPickerOpen ? pickerId : undefined}
 			onclick={onToggleEmojiPicker}
 		>
 			☺
 		</button>
-		<button type="button" aria-label="Répondre à ce message" title="Répondre" onclick={onReply}>
+		<button
+			type="button"
+			aria-label={m.chat_message_reply_label()}
+			title={m.chat_message_reply_title()}
+			onclick={onReply}
+		>
 			↩
 		</button>
 	</div>
@@ -108,10 +138,31 @@
 		opacity: 0.7;
 	}
 
+	.sender-link {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.sender-link:hover,
+	.sender-link:focus-visible {
+		opacity: 1;
+		text-decoration: underline;
+	}
+
 	.message-text {
 		margin: 0;
 		white-space: pre-wrap;
 		word-wrap: break-word;
+	}
+
+	.message-text a {
+		color: inherit;
+		text-decoration: underline;
+		overflow-wrap: anywhere;
 	}
 
 	.edited-badge {

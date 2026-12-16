@@ -1,0 +1,10 @@
+[oidc]
+default = "discord"
+post_login_redirect = "http://localhost/"
+
+[oidc.provider.discord]
+issuer_url = "https://discord.com"
+client_id = "1575448004499079198"
+client_secret = "ENV::DISCORD_CLIENT_SECRET"
+redirect_uris = ["http://localhost/auth/callback"]
+scopes = ["openid", "identify"]

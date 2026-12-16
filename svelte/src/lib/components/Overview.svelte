@@ -1,14 +1,16 @@
 <script>
-	let {
-		title = 'Film',
-		description = 'description du film',
-		imageUrl = 'https://picsum.photos/1280/720',
-		primaryActionText = 'Play',
-		secondaryActionText = 'More infos',
-		playHref = '/watch_room',
-		onPrimaryClick = undefined,
-		onSecondaryClick = undefined
-	} = $props();
+  import * as m from '$lib/paraglide/messages.js';
+
+  let { 
+    title = m.overview_default_title(),
+    description = m.overview_default_description(),
+    imageUrl = 'https://picsum.photos/1280/720',
+    primaryActionText = m.overview_default_primary_action(),
+    secondaryActionText = m.overview_default_secondary_action(),
+    playHref = '/watch_room',
+    onPrimaryClick,
+    onSecondaryClick
+  } = $props();
 
 	// Variable pour gérer l'ouverture de la modale "More infos"
 	let isModalOpen = $state(false);
@@ -49,7 +51,7 @@
 				>
 					<svg viewBox="0 0 24 24" fill="currentColor" class="icon info-icon">
 						<path
-							d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8-8 8z"
+							d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
 						/>
 					</svg>
 					{secondaryActionText}
@@ -151,66 +153,66 @@
 		text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
+    line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
 
-	.actions {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-	}
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
 
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: clamp(0.5rem, 1vw, 0.75rem) clamp(1rem, 2vw, 1.5rem);
-		border-radius: 6px;
-		font-weight: 700;
-		font-size: clamp(0.8rem, 1.3vw, 0.95rem);
-		text-decoration: none;
-		border: none;
-		cursor: pointer;
-		transition:
-			transform 0.15s ease,
-			opacity 0.2s ease,
-			background-color 0.2s ease;
-		box-sizing: border-box;
-	}
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 22px;
+    padding: 0 0.5rem;
+    border: 1px solid rgb(255 173 92 / 65%);
+    border-radius: 4px;
+    background: #35242b;
+    color: #ffad5c;
+    font-weight: 700;
+    font-size: 0.65rem;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    box-sizing: border-box;
+  }
 
-	.btn:hover {
-		transform: scale(1.03);
-	}
+  .btn:hover {
+    background: #462f38;
+    border-color: rgb(255 173 92 / 90%);
+    box-shadow: 0 0 8px rgb(255 173 92 / 25%);
+    transform: scale(1.03);
+  }
 
 	.btn:active {
 		transform: scale(0.97);
 	}
 
-	.btn.primary {
-		background-color: #ffffff;
-		color: #000000;
-	}
+  .btn.primary,
+  .btn.secondary {
+    border: 1px solid rgb(255 173 92 / 65%);
+    background: #35242b;
+    color: #ffad5c;
+  }
 
-	.btn.primary:hover {
-		background-color: #f1f5f9;
-	}
+  .btn.primary:hover,
+  .btn.secondary:hover {
+    background: #462f38;
+    border-color: rgb(255 173 92 / 90%);
+    box-shadow: 0 0 8px rgb(255 173 92 / 25%);
+  }
 
-	.btn.secondary {
-		background-color: rgba(255, 255, 255, 0.2);
-		color: #ffffff;
-		backdrop-filter: blur(8px);
-		border: 1px solid rgba(255, 255, 255, 0.3);
-	}
-
-	.btn.secondary:hover {
-		background-color: rgba(255, 255, 255, 0.3);
-	}
-
-	.icon {
-		width: 1.2em;
-		height: 1.2em;
-	}
+  .icon {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
 
 	/* Overlay / Modale */
 	.modal-backdrop {
@@ -252,15 +254,15 @@
 			border-radius: 12px;
 		}
 
-		.actions {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 0.5rem;
-		}
+    .actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
 
-		.btn {
-			width: 100%;
-			justify-content: center;
-		}
-	}
+    .btn {
+      width: auto;
+    }
+  }
 </style>
