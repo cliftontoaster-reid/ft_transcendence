@@ -33,7 +33,7 @@
 	}
 </script>
 
-<!-- --- LA STRUCTURE HTML --- -->
+<!-- --- HTML structure --- -->
 <div class="player-container">
 	<!-- Balise vidéo HTML5 standard -->
 	<video
@@ -69,7 +69,7 @@
 	</div>
 </div>
 
-<!-- --- LE STYLE CSS --- -->
+<!-- --- Styles --- -->
 <style>
 	/* 1. Le conteneur s'adapte à 100% du parent qui l'accueille */
 	.player-container {

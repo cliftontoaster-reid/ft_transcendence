@@ -75,12 +75,12 @@ message GetProfileByUsernameResponse {
 }
 
 message BatchGetProfilesRequest {
-  // Maximum 100 identifiants, les doublons sont ignorés.
+  // Up to 100 IDs; duplicates are ignored.
   repeated UserID user_ids = 1;
 }
 
 message BatchGetProfilesResponse {
-  // Les utilisateurs introuvables sont simplement absents (pas d'erreur NOT_FOUND).
+  // Missing users are omitted rather than returning NOT_FOUND.
   repeated User users = 1;
 }
 
@@ -117,22 +117,22 @@ message RemoveFriendResponse {}
 
 // SERVICES
 service UserService {
-  // Créer un profil
+  // Create a profile
   rpc CreateProfile(CreateProfileRequest) returns (CreateProfileResponse);
-  // Obtenir un profil
+  // Get a profile
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
-  // Obtenir un profil à partir de son @username
+  // Get a profile by @username
   rpc GetProfileByUsername(GetProfileByUsernameRequest) returns (GetProfileByUsernameResponse);
-  // Obtenir plusieurs profils en une requête (listes d'amis, chat, salons...)
+  // Get multiple profiles in one request (friend lists, chat, rooms, etc.)
   rpc BatchGetProfiles(BatchGetProfilesRequest) returns (BatchGetProfilesResponse);
-  // Savoir si un username est libre (formulaire d'édition du profil)
+  // Check whether a username is available (profile edit form)
   rpc CheckUsernameAvailability(CheckUsernameAvailabilityRequest) returns (CheckUsernameAvailabilityResponse);
-  // Modifier un profil
+  // Update a profile
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
-  // Obtenir la liste d'amis
+  // Get the friends list
   rpc GetFriendList(GetFriendListRequest) returns (GetFriendListResponse);
-  // Ajouter un ami par son nom d'utilisateur
+  // Add a friend by username
   rpc AddFriend(AddFriendRequest) returns (AddFriendResponse);
-  // Retirer un ami
+  // Remove a friend
   rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse);
 }
