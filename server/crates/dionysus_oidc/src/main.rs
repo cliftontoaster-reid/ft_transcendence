@@ -322,14 +322,13 @@ fn password_login(
 
 #[rocket::post("/auth/logout")]
 fn logout(cookies: &CookieJar<'_>, state: &State<AuthState>) -> Status {
-  if let Some(cookie) = cookies.get(SESSION_COOKIE) {
-    if let (Ok(token), Ok(mut connection)) =
+  if let Some(cookie) = cookies.get(SESSION_COOKIE)
+    && let (Ok(token), Ok(mut connection)) =
       (Uuid::parse_str(cookie.value()), state.connection.lock())
-    {
-      let _ = sql_query("DELETE FROM sessions WHERE jti = $1")
-        .bind::<diesel::sql_types::Uuid, _>(token)
-        .execute(&mut *connection);
-    }
+  {
+    let _ = sql_query("DELETE FROM sessions WHERE jti = $1")
+      .bind::<diesel::sql_types::Uuid, _>(token)
+      .execute(&mut *connection);
   }
   cookies.remove(Cookie::build(SESSION_COOKIE).path("/").build());
   Status::NoContent
