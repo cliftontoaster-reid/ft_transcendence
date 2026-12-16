@@ -1,4 +1,5 @@
 .env
 *.lock
 .dslp/state*
-.DS_Store
+
+example/data/
