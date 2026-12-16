@@ -9,7 +9,7 @@ use dionysus_media_importer::config::ImportConfig;
 use dionysus_media_importer::pipeline::{Importer, ScanSummary};
 
 #[derive(Parser)]
-#[command(name = "dionysus-importer", about = "Lossless media import pipeline")]
+#[command(name = "dionysus-importer", about = "Import media files unchanged")]
 struct Cli {
   #[command(subcommand)]
   command: Command,

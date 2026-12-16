@@ -33,33 +33,39 @@ A collaborative streaming web platform where users can share a movie catalog wit
 | **API contracts** | Protocol Buffers, Buf, ConnectRPC | Shared typed service contracts; generated TypeScript and Rust clients |
 | **Database and cache** | PostgreSQL 18 with pgvector, Diesel, Redis 8 | Persistent application data, vector search and session-related state |
 | **Authentication** | OpenID Connect and email/password flows | Provider login, account registration and session handling |
-| **Media toolchain** | FFmpeg, ffprobe and metadata-provider plugins | Media probing/import, track handling, metadata enrichment and MPEG-DASH delivery components |
+| **Media toolchain** | FFmpeg, ffprobe and metadata-provider plugins | Media probing/import, metadata enrichment and range-enabled original-file delivery |
 | **Testing** | Vitest, Playwright, Rust tests | Frontend component/browser tests and backend tests |
-| **Infrastructure** | Dockerfiles and Docker Compose | Containerized local stack; the example does not include a reverse proxy or HTTPS termination |
+| **Infrastructure** | Docker Compose, Nginx, nginx-proxy, acme-companion | Containerized stack with reverse proxy and automatic TLS for public hostnames |
+| **Embeddings** | Ollama with `nomic-embed-text` | Local 768-dimensional embeddings for recommendation refresh |
 
 ### Architecture Overview
 
 ```text
 Browser
-  └── SvelteKit web app (Node adapter, port 3000)
-        ├── OIDC/auth service (Rocket, port 8000)
-        ├── User service (Rust/Tonic gRPC, port 50052)
-        └── Recommendation service (Rust/Tonic gRPC, port 50053)
-              └── PostgreSQL (pgvector)
+  └── Nginx proxy (ports 80/443)
+        ├── SvelteKit web app
+        ├── OIDC/auth service
+        ├── WebSocket chat service
+        └── Media file server
 
-OIDC/auth service ── PostgreSQL + Redis
+SvelteKit ── User and recommendation gRPC services ── PostgreSQL (pgvector)
+OIDC/auth ── PostgreSQL + Redis
+Importer ── PostgreSQL + shared media volume
+Recommendation worker ── PostgreSQL + Ollama (`nomic-embed-text`)
+Nginx proxy ── acme-companion (automatic public certificates)
 ```
 
 The browser uses SvelteKit for pages and server-side actions. Server-side TypeScript calls the
 user and recommendation services over gRPC using ConnectRPC-generated clients. The authentication
 service handles account and session endpoints, while PostgreSQL is shared by the backend services.
-The Compose example exposes the web app and authentication service on localhost; the user and
-recommendation services are primarily intended for internal service-to-service traffic.
+Nginx routes web, auth, chat, and media traffic by path. The user and recommendation gRPC services,
+importer, database, cache, embedding service, and recommendation worker remain internal to Compose.
+The importer moves source videos into a shared media volume; the media server validates the user's
+session with the authentication service before streaming stored tracks with byte-range support.
+Ollama downloads the configured embedding model on first startup.
 
-The repository also contains a Rust WebSocket chat server (port 9001) and media import, metadata,
-encoding and MPEG-DASH delivery components. These are not started by `example/compose.yml`.
-Likewise, the current watch-room page is a UI/demo using a sample video: synchronized playback and
-WebRTC voice/video are not implemented there.
+The watch-room page remains a UI/demo using a sample video. Synchronized playback and WebRTC
+voice/video are not implemented.
 
 ---
 
@@ -76,11 +82,11 @@ names, Major/Minor classification and points against the subject used for your e
 | Internationalization (i18n) | Paraglide JS/Inlang, English, French and Spanish, with a language selector | Implemented |
 | Profiles and profile images | Profile editing, username availability checks, age bracket, bio, avatar/banner URL or upload | Implemented |
 | Friend/contact data | User service can return a user's friend list; full friend-request management is not exposed by the current service API | Partial |
-| Real-time chat | Rust WebSocket server with binary Protobuf frames, channel membership, message history in memory, edit/delete and replies | Prototype; separate server is not in the default Compose stack and the UI currently uses demo identity data |
-| Recommendations | Trending, personalized and similar-title endpoints; recommendation UI; co-occurrence and embedding-based backend logic | Partial; the refresh/embedding worker is not in the default Compose stack |
+| Real-time chat | Rust WebSocket server with binary Protobuf frames, channel membership, message history in memory, edit/delete and replies | Prototype; included in Compose, while the UI currently uses demo identity data |
+| Recommendations | Trending, personalized and similar-title endpoints; recommendation UI; co-occurrence and embedding-based backend logic | Partial; worker and Ollama are included in Compose, but provider keys and imported data affect results |
 | Profile image upload | Validated PNG/JPEG/GIF/WebP avatar and banner uploads, up to 5 MiB per file, stored on the web service filesystem | Implemented |
 | Notifications | No complete create/update/delete notification module is present | Not implemented |
-| Media library and streaming | Rust crates for importing/probing media, metadata enrichment, track processing and MPEG-DASH manifests/segments | Backend components present; not integrated into the default Compose stack or demo watch-room page |
+| Media library and streaming | Importer, metadata enrichment, media-track database, and session-protected byte-range file server | Included in Compose; not yet integrated into the demo watch-room page |
 | Watch room | Watch-room layout and sample video player | Demo only; no synchronized playback or WebRTC voice/video |
 
 #### Internationalization (i18n)
@@ -99,9 +105,9 @@ language depends on the data provider.
   interaction and recommendation data; pgvector supports embedding similarity, with
   co-occurrence-based fallbacks. A separate worker backfills embeddings and refreshes cached
   recommendations.
-- **Current limitation:** The web UI and recommendation API are in the Compose example, but the
-  background worker and embedding provider are not. Treat the module as partial until those
-  dependencies are configured and the full recommendation flow is demonstrated.
+- **Current limitation:** The worker and local embedding provider are included in the Compose
+  example. Treat the module as partial until the full recommendation flow is demonstrated with
+  imported media and user activity.
 - **Evaluation:** Confirm the custom-module choice and its Major/Minor points with the official
   subject and your evaluator; this README does not claim points as already awarded.
 
@@ -125,18 +131,39 @@ language depends on the data provider.
    cp -n .env.example .env
    ```
 3. Configure the OIDC provider in `example/oidc.toml` and its secret in `example/.env`. Register
-   `http://localhost:8000/auth/callback` as the provider callback URL. Change the example
+   `http://localhost/auth/callback` as the provider callback URL. Change the example
    PostgreSQL credentials before using the stack beyond local development.
 4. Build and start the services:
    ```bash
    docker compose up --build
    ```
-5. Open the web app at [http://localhost:3000](http://localhost:3000). The authentication
-   service is available at `http://localhost:8000`.
+5. Open the web app at [http://localhost](http://localhost). Nginx routes authentication,
+   chat, and media traffic through the same host.
 
-Stop the stack with `docker compose down`. PostgreSQL and Redis data are persisted under
-`example/data/`; profile image uploads are stored under `svelte/uploads/`. Do not commit local
-environment files, provider secrets or user-uploaded data.
+To import media, copy files into the importer container and run a scan:
+
+```bash
+docker compose cp /path/to/video.mkv importer:/import/
+docker compose exec importer dionysus-importer scan /import
+```
+
+Imported originals are moved into the shared `media-data` volume. The media server checks for a
+valid login session before streaming tracks with byte-range support; all logged-in users can access
+media by UUID.
+PostgreSQL and Redis data remain under `example/data/`; Ollama models, imported media, and ACME
+state use named Docker volumes. Profile image uploads are stored under `svelte/uploads/`.
+
+For a public deployment, set `PUBLIC_HOST` to a DNS name that resolves to the host, set
+`PUBLIC_SCHEME=https`, `CHAT_SCHEME=wss`, `LETSENCRYPT_HOST` to the same hostname, provide
+`LETSENCRYPT_EMAIL`, set `CHAT_ALLOWED_ORIGINS=https://<PUBLIC_HOST>`, and set
+`SESSION_COOKIE_SECURE=true` in `example/.env`. Allow inbound ports 80 and 443 and configure the
+OIDC provider callback, `redirect_uris`, and `post_login_redirect` in `example/oidc.toml` for that
+hostname. Let's Encrypt cannot issue certificates for `localhost`; the default local stack
+therefore runs over HTTP. The proxy and ACME companion require access to the Docker socket for
+container discovery and certificate management.
+
+Stop the stack with `docker compose down`. Do not commit local environment files, provider
+secrets, or user-uploaded data.
 
 ### Frontend development and checks
 
