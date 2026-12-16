@@ -111,6 +111,11 @@ pub fn update_user_profile(
       .set(users::avatar_url.eq(avatar_url))
       .execute(conn)?;
   }
+  if let Some(banner_url) = changes.banner_url {
+    diesel::update(users::table.find(user_id))
+      .set(users::banner_url.eq(banner_url))
+      .execute(conn)?;
+  }
   if let Some(age_bracket) = changes.age_bracket {
     diesel::update(users::table.find(user_id))
       .set(users::age_bracket.eq(age_bracket))
@@ -120,10 +125,53 @@ pub fn update_user_profile(
   find_user(conn, user_id)?.ok_or(diesel::result::Error::NotFound)
 }
 
+pub fn add_user_friend(conn: &mut PgConnection, user_id: Uuid, friend_id: Uuid) -> QueryResult<()> {
+  conn.transaction(|conn| {
+    let friendship = models::NewUserFriend { user_id, friend_id };
+    let reciprocal = models::NewUserFriend {
+      user_id: friend_id,
+      friend_id: user_id,
+    };
+
+    diesel::insert_into(user_friends::table)
+      .values(friendship)
+      .on_conflict_do_nothing()
+      .execute(conn)?;
+    diesel::insert_into(user_friends::table)
+      .values(reciprocal)
+      .on_conflict_do_nothing()
+      .execute(conn)?;
+    Ok(())
+  })
+}
+
+pub fn remove_user_friend(
+  conn: &mut PgConnection,
+  user_id: Uuid,
+  friend_id: Uuid,
+) -> QueryResult<()> {
+  conn.transaction(|conn| {
+    diesel::delete(
+      user_friends::table
+        .filter(user_friends::user_id.eq(user_id))
+        .filter(user_friends::friend_id.eq(friend_id)),
+    )
+    .execute(conn)?;
+    diesel::delete(
+      user_friends::table
+        .filter(user_friends::user_id.eq(friend_id))
+        .filter(user_friends::friend_id.eq(user_id)),
+    )
+    .execute(conn)?;
+    Ok(())
+  })
+}
+
 pub fn list_user_friends(conn: &mut PgConnection, user_id: Uuid) -> QueryResult<Vec<models::User>> {
   user_friends::table
     .inner_join(users::table.on(users::id.eq(user_friends::friend_id)))
     .filter(user_friends::user_id.eq(user_id))
+    .filter(users::disabled.eq(false))
     .select(models::User::as_select())
     .order(users::username.asc().nulls_last())
     .load(conn)
@@ -134,6 +182,7 @@ pub fn validate_profile(
   display_name: Option<&str>,
   bio: Option<&str>,
   avatar_url: Option<&str>,
+  banner_url: Option<&str>,
   age_bracket: Option<i32>,
 ) -> Result<(), &'static str> {
   if username.is_some_and(|value| value.is_empty() || value.len() > 64) {
@@ -148,6 +197,9 @@ pub fn validate_profile(
   if avatar_url.is_some_and(|value| value.len() > 2048) {
     return Err("avatar_url must contain at most 2048 characters");
   }
+  if banner_url.is_some_and(|value| value.len() > 2048) {
+    return Err("banner_url must contain at most 2048 characters");
+  }
   if age_bracket.is_some_and(|value| !(0..=5).contains(&value)) {
     return Err("age_bracket must be between 0 and 5");
   }
@@ -159,4 +211,21 @@ pub fn is_username_conflict(error: &DieselError) -> bool {
     error,
     DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)
   )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::validate_profile;
+
+  #[test]
+  fn banner_url_must_fit_the_users_column_limit() {
+    let maximum_url = "x".repeat(2048);
+    let oversized_url = "x".repeat(2049);
+
+    assert!(validate_profile(None, None, None, None, Some(&maximum_url), None).is_ok());
+    assert_eq!(
+      validate_profile(None, None, None, None, Some(&oversized_url), None),
+      Err("banner_url must contain at most 2048 characters")
+    );
+  }
 }

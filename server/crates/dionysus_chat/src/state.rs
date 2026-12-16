@@ -64,17 +64,26 @@ impl AppState {
     id
   }
 
-  pub async fn remove_connection(&self, conn_id: ConnId) -> Vec<Vec<u8>> {
+  pub async fn remove_connection(&self, conn_id: ConnId) -> Vec<(Vec<u8>, Vec<u8>)> {
     let mut state = self.inner.write().await;
     let mut affected = Vec::new();
     if let Some(conn) = state.connections.remove(&conn_id) {
       for channel_id in &conn.channels {
+        let user_id = conn.user_id.as_ref();
+        let still_connected = user_id.is_some_and(|user_id| {
+          state.connections.values().any(|other| {
+            other.user_id.as_ref() == Some(user_id) && other.channels.contains(channel_id)
+          })
+        });
         if let Some(channel) = state.channels.get_mut(channel_id) {
           channel.subscribers.remove(&conn_id);
-          if let Some(uid) = &conn.user_id {
-            channel.members.remove(uid);
+          if let Some(user_id) = user_id
+            && !still_connected
+          {
+            channel.members.remove(user_id);
+            remove_participant(&mut channel.room, user_id);
+            affected.push((channel_id.clone(), user_id.clone()));
           }
-          affected.push(channel_id.clone());
         }
       }
     }
@@ -163,21 +172,29 @@ impl AppState {
     })
   }
 
-  pub async fn leave(&self, conn_id: ConnId, channel_id: &[u8]) -> Result<Vec<u8>, String> {
+  pub async fn leave(&self, conn_id: ConnId, channel_id: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let mut state = self.inner.write().await;
     let user_id = state
       .connections
       .get(&conn_id)
       .and_then(|c| c.user_id.clone())
       .ok_or_else(|| "not identified".to_string())?;
+    if let Some(conn) = state.connections.get_mut(&conn_id) {
+      conn.channels.remove(channel_id);
+    }
+
+    let still_connected = state
+      .connections
+      .values()
+      .any(|other| other.user_id.as_ref() == Some(&user_id) && other.channels.contains(channel_id));
     if let Some(channel) = state.channels.get_mut(channel_id) {
       channel.subscribers.remove(&conn_id);
-      channel.members.remove(&user_id);
-      if let Some(conn) = state.connections.get_mut(&conn_id) {
-        conn.channels.remove(channel_id);
+      if !still_connected {
+        channel.members.remove(&user_id);
+        remove_participant(&mut channel.room, &user_id);
       }
     }
-    Ok(user_id)
+    Ok((!still_connected).then_some(user_id))
   }
 
   pub async fn send_message(
@@ -336,6 +353,16 @@ impl AppState {
   }
 }
 
+fn remove_participant(room: &mut Room, user_id: &[u8]) {
+  room.participant.retain(|participant| {
+    participant
+      .id
+      .as_ref()
+      .and_then(|id| id.value.as_ref())
+      .is_none_or(|id| id.value.as_slice() != user_id)
+  });
+}
+
 pub struct JoinResult {
   pub snapshot: dionysus_proto::dionysus::chat::v1::ChannelSnapshot,
   pub user: Option<User>,
@@ -363,7 +390,7 @@ fn current_timestamp() -> DateTime {
       break;
     }
   }
-  
+
   // Month/day calculation (simplified)
   let month_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
@@ -381,7 +408,7 @@ fn current_timestamp() -> DateTime {
       break;
     }
   }
-  
+
   let seconds_of_day = secs % 86400;
   let hours = (seconds_of_day / 3600) as i32;
   let minutes = ((seconds_of_day % 3600) / 60) as i32;
@@ -396,5 +423,60 @@ fn current_timestamp() -> DateTime {
     seconds,
     nanos: nanos as i32,
     time_offset: None,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{AppState, ConnId};
+  use dionysus_proto::dionysus::common::v1::Uuid;
+  use dionysus_proto::dionysus::user::v1::{User, UserId};
+  use tokio::sync::mpsc;
+
+  async fn join_global(state: &AppState, user_id: &[u8]) -> ConnId {
+    let (sender, _receiver) = mpsc::channel(8);
+    let conn_id = state.register_connection(sender).await;
+    state
+      .identify(
+        conn_id,
+        user_id.to_vec(),
+        Some(User {
+          id: Some(UserId {
+            value: Some(Uuid {
+              value: user_id.to_vec(),
+            }),
+          }),
+          username: String::new(),
+          display_name: String::new(),
+          bio: String::new(),
+          avatar_url: String::new(),
+          age: None,
+          banner_url: String::new(),
+        }),
+      )
+      .await;
+    state
+      .join(conn_id, b"global".to_vec(), "global".to_string())
+      .await
+      .unwrap();
+    conn_id
+  }
+
+  #[tokio::test]
+  async fn user_remains_online_until_their_last_connection_leaves() {
+    let state = AppState::new(10);
+    let user_id = vec![1; 16];
+    let first = join_global(&state, &user_id).await;
+    let second = join_global(&state, &user_id).await;
+
+    assert_eq!(state.leave(first, b"global").await.unwrap(), None);
+    assert_eq!(
+      state.remove_connection(second).await,
+      vec![(b"global".to_vec(), user_id)]
+    );
+
+    let inner = state.inner.read().await;
+    let channel = inner.channels.get(b"global".as_slice()).unwrap();
+    assert!(channel.room.participant.is_empty());
   }
 }
