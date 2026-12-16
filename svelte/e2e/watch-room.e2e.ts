@@ -16,12 +16,11 @@ test.describe('Watch Room', () => {
 		await page.goto('/watch_room');
 
 		const layout = page.locator('.watch-layout');
-		const toggle = page.getByRole('button', { name: 'Toggle contacts' });
 
 		await expect(layout).not.toHaveClass(/contacts-hidden/);
-		await toggle.click();
+		await page.getByRole('button', { name: 'Hide contacts' }).click();
 		await expect(layout).toHaveClass(/contacts-hidden/);
-		await toggle.click();
+		await page.getByRole('button', { name: 'Show contacts' }).click();
 		await expect(layout).not.toHaveClass(/contacts-hidden/);
 	});
 });
