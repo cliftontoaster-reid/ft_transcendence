@@ -4,11 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-chrono = "0.4.45"
-diesel = { version = "2.3.14", features = ["chrono", "extras", "postgres", "uuid"] }
-diesel_migrations = { version = "2.3.2", features = ["postgres"] }
+chrono = "0.4.46"
+diesel = { version = "2.4.1", features = ["chrono", "extras", "postgres", "uuid"] }
+diesel_migrations = { version = "2.4.0", features = ["postgres"] }
 dotenvy = "0.15.7"
 pgvector = { version = "0.4.2", features = ["diesel"] }
-tokio = { version = "1.54.1", features = ["full"] }
-tracing = { version = "0.1.44", features = ["async-await"] }
-uuid = "1.29.2"
+tokio = { version = "1.54.2", features = ["full"] }
+tracing = { version = "0.1.45", features = ["async-await"] }
+uuid = "1.29.3"
