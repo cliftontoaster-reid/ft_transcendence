@@ -1,15 +1,12 @@
-
 <script lang="ts">
-
-// le fichier chat est répartie sur plusieurs composants pour une meilleure organisation et réutilisabilité. 
-// Le composant principal `Chat.svelte` gère l'état global du chat, y compris la connexion, l'envoi de messages, 
-// et la gestion des messages directs. Il utilise des composants enfants tels que `MessageList` pour afficher les messages,
-//  `MessageComposer` pour composer de nouveaux messages, et `ContactsSidebar` pour afficher les contacts disponibles pour 
-// les messages directs.
-
+// The chat is split across multiple components for better organization and reusability.
+// Chat.svelte manages the overall chat state, including the connection, message sending,
+// and direct messages. It uses child components such as MessageList to display messages,
+// MessageComposer to compose messages, and ContactsSidebar to display available contacts
+// for direct messages.
 
 
-	// Importation des composants et des modules nécessaires
+	// Import the required components and modules.
 	import ContactsSidebar from '../Contacts_sidebar.svelte';
 	import { chatStore, type ChatMessage } from '$lib/chat/store.svelte';
 	import MessageList from './MessageList.svelte';
@@ -17,16 +14,15 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import { bytesToUuid, isUuid, uuidToBytes } from '$lib/uuid';
 	import type { Profile } from '$lib/profile';
-	// onMount et onDestroy sont des fonctions du cycle de vie de Svelte qui permettent d'exécuter du code
-	//  lorsque le composant est monté ou détruit.
+	// onMount and onDestroy are Svelte lifecycle functions that run code
+	// when the component is mounted or destroyed.
 	import { onMount, onDestroy } from 'svelte';
 
-	// let correspond à une variable réactive dans Svelte.
-	// Les variables réactives sont automatiquement mises à jour lorsque leur valeur change,
-	// et elles déclenchent une mise à jour du DOM si elles sont utilisées dans le template du composant.
+	// In Svelte 5, $state() marks a variable as reactive.
+	// Changes to state used by the template trigger a DOM update.
 	let {
-		variant = 'home', // la variable est une string qui peut être soit 'home' soit 'watch-room', et elle détermine le style et le comportement du chat.
-		directMessageContact = null, // la variable est une string ou null, et elle représente le contact avec lequel l'utilisateur a ouvert une conversation directe, pour les messages en privé.
+		variant = 'home', // A string ('home' or 'watch-room') that controls the chat's style and behavior.
+		directMessageContact = null, // The contact whose direct conversation is open, or null.
 		groupChannelId = null,
 		roomInviteUrl = null,
 		onBackToGlobalChat,
@@ -216,8 +212,8 @@
 	// Function to handle reacting to a message
 	function reactToMessage(message: ChatMessage, emoji: string, existingReplyId?: string) {
 		if (existingReplyId) {
-			// Si l'utilisateur a déjà mis ce même émoji, on retire la réaction
-			// (à brancher sur la méthode de suppression de chatStore / Protobuf)
+			// Remove the reaction if the user has already added the same emoji.
+			// TODO: Connect this to the chatStore / Protobuf reaction-removal method.
 			chatStore.deleteMessage?.(existingReplyId);
 			return;
 		}
@@ -233,7 +229,7 @@
 	// Function to close the emoji picker
 	function closeEmojiPicker() {
 		isEmojiPickerOpen = false;
-		emojiSearchQuery = ''; // remettre la recherche d'emoji à une chaîne vide lorsque le picker est fermé
+		emojiSearchQuery = ''; // Reset the emoji search query when the picker closes.
 	}
 
 	// Function to toggle the emoji picker
@@ -306,12 +302,11 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<!-- cette partie du code est le template HTML du composant Chat.svelte.
- Il utilise des directives Svelte pour lier les données et gérer les événements. 
- Le template est structuré en deux parties principales : la section de conversation et la barre latérale des contacts.
- La section de conversation contient l'en-tête du chat, la liste des messages et le composeur de messages. 
-La barre latérale des contacts affiche les utilisateurs connus et permet de démarrer des conversations directes. */ -->
-
+<!-- This is the HTML template for the Chat.svelte component.
+     It uses Svelte directives for data binding and event handling.
+     The template has two main sections: the conversation and the contacts sidebar.
+     The conversation contains the chat header, message list, and message composer.
+     The contacts sidebar shows known users and lets users start direct conversations. -->
 <div
 	class="chat-container"
 	class:connected={isConnected}

@@ -1,21 +1,21 @@
 <script lang="ts">
   import * as m from '$lib/paraglide/messages.js';
 
-  // --- LES PROPS (Données envoyées par la page parent) ---
-  // En Svelte 5, on utilise $props() pour déclarer les valeurs entrantes.
+  // --- Props passed by the parent page ---
+  // In Svelte 5, use $props() to declare incoming values.
   let { 
     src = "", 
     poster = "", 
     title = "" 
   } = $props();
 
-  // --- LES ÉTATS INTERNES (Variables réactives du composant) ---
-  // $state() indique à Svelte que ces variables vont changer au clic/action.
+  // --- Internal state ---
+  // $state() makes these variables reactive.
   let videoRef = $state<HTMLVideoElement | null>(null);
   let isPlaying = $state(false);
   let playbackError = $state('');
 
-  // --- LES FONCTIONS ---
+  // --- Functions ---
   async function togglePlay() {
     if (!videoRef) return;
 
@@ -38,9 +38,9 @@
   }
 </script>
 
-<!-- --- LA STRUCTURE HTML --- -->
+<!-- --- HTML structure --- -->
 <div class="player-container">
-  <!-- Balise vidéo HTML5 standard -->
+  <!-- Standard HTML5 video element -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <video 
@@ -55,13 +55,13 @@
     <track kind="captions" />
   </video>
 
-  <!-- Overlay (Commandes au-dessus de la vidéo) -->
+  <!-- Overlay controls -->
   <div class="overlay">
     {#if title}
       <h3 class="video-title">{title}</h3>
     {/if}
 
-    <!-- Bouton central Play/Pause -->
+    <!-- Central Play/Pause button -->
     <button type="button" class="play-btn" onclick={togglePlay}>
       {isPlaying ? '❚❚' : '▶'}
     </button>
@@ -71,9 +71,9 @@
   </div>
 </div>
 
-<!-- --- LE STYLE CSS --- -->
+<!-- --- Styles --- -->
 <style>
-  /* 1. Le conteneur s'adapte à 100% du parent qui l'accueille */
+  /* The container fills 100% of its parent. */
   .player-container {
     position: relative;
     width: 100%;
@@ -81,24 +81,24 @@
     min-height: 200px;
     background-color: #000;
     border-radius: 8px;
-    overflow: hidden; /* Empêche les éléments de dépasser des coins arrondis */
+    overflow: hidden; /* Prevent elements from extending beyond the rounded corners. */
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
-  /* 2. La vidéo remplit tout l'espace disponible */
+  /* The video fills the available space. */
   video {
     width: 100%;
     height: 100%;
-    object-fit: contain; /* Conserve le ratio de la vidéo sans la déformer */
+    object-fit: contain; /* Preserve the video's aspect ratio. */
     cursor: pointer;
   }
 
-  /* 3. L'overlay se superpose à la vidéo grâce au positionnement 'absolute' */
+  /* Position the overlay above the video. */
   .overlay {
     position: absolute;
-    inset: 0; /* Équivalent à top:0; left:0; right:0; bottom:0; */
+    inset: 0; /* Equivalent to setting top, right, bottom, and left to 0. */
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -106,10 +106,10 @@
     padding: 16px;
     box-sizing: border-box;
     background: linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 40%, rgba(0,0,0,0.6));
-    pointer-events: none; /* Laisse les clics traverser l'overlay vers la vidéo */
+    pointer-events: none; /* Let clicks pass through the overlay to the video. */
   }
 
-  /* Réactiver les clics sur les boutons interactifs */
+  /* Re-enable clicks on interactive buttons. */
   .overlay button {
     pointer-events: auto;
   }
