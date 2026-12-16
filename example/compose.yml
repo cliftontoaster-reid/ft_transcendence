@@ -1,5 +1,5 @@
 # Copy .env.example to .env before starting.
-# Discord: register http://localhost:8000/auth/callback as the redirect URI,
+# Discord: register http://localhost/auth/callback as the redirect URI,
 # put the client ID in oidc.toml and the secret in .env. Discord exposes
 # preferred_username through userinfo, which this auth service does not fetch,
 # so Discord users get the fallback display name "Dionysus user".
@@ -40,6 +40,34 @@ services:
     networks:
       - dionysus
 
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - dionysus
+
+  ollama-model:
+    image: ollama/ollama:latest
+    command: ["pull", "${EMBEDDING_MODEL:-nomic-embed-text}"]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    volumes:
+      - ollama-data:/root/.ollama
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - dionysus
+
   oidc:
     build:
       context: ..
@@ -49,15 +77,16 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       REDIS_URL: redis://redis:6379/0
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000/}
+      PUBLIC_APP_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}/
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8000
       OIDC_CONFIG: /etc/dionysus/oidc.toml
+      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
+      VIRTUAL_PATH: /auth
+      VIRTUAL_PORT: 8000
     volumes:
       - ./oidc.toml:/etc/dionysus/oidc.toml:ro
-    ports:
-      - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,8 +100,6 @@ services:
       context: ..
       dockerfile: user.Dockerfile
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:50052:50052"
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       USER_LISTEN_ADDR: 0.0.0.0:50052
@@ -89,12 +116,14 @@ services:
     restart: unless-stopped
     environment:
       AUTH_SERVICE_URL: http://oidc:8000
-      CHAT_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
-    ports:
-      - "127.0.0.1:9001:9001"
+      CHAT_ALLOWED_ORIGINS: ${CHAT_ALLOWED_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:5173}
+      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
+      VIRTUAL_PATH: /chat
+      VIRTUAL_PORT: 9001
+      WEBSOCKET: "1"
     depends_on:
       oidc:
-        condition: service_healthy
+        condition: service_started
     networks:
       - dionysus
 
@@ -107,7 +136,115 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       RECOMMENDATION_LISTEN_ADDR: 0.0.0.0:50053
     depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dionysus
+
+  recommender:
+    build:
+      context: ..
+      dockerfile: recommendation-worker.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      EMBEDDING_URL: ${EMBEDDING_URL:-http://ollama:11434/v1/embeddings}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-768}
+      RECOMMENDATION_LOCALE: ${RECOMMENDATION_LOCALE:-en}
+      RECOMMENDER_INTERVAL_SECS: ${RECOMMENDER_INTERVAL_SECS:-3600}
+      RECOMMENDER_TTL_SECS: ${RECOMMENDER_TTL_SECS:-86400}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-model:
+        condition: service_completed_successfully
+    networks:
+      - dionysus
+
+  importer:
+    build:
+      context: ..
+      dockerfile: importer.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      MEDIA_ROOT: /media
+      IMPORT_DIR: /import
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      ROCKET_ADDRESS: 0.0.0.0
+      ROCKET_PORT: 8000
+    volumes:
+      - media-data:/media
+      - import-data:/import
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dionysus
+
+  media-server:
+    build:
+      context: ..
+      dockerfile: media-server.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
+      MEDIA_ROOT: /media
+      AUTH_SERVICE_URL: http://oidc:8000
+      ROCKET_ADDRESS: 0.0.0.0
+      ROCKET_PORT: 8001
+      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
+      VIRTUAL_PATH: /media
+      VIRTUAL_PORT: 8001
+    volumes:
+      - media-data:/media
+    depends_on:
+      postgres:
+        condition: service_healthy
       oidc:
+        condition: service_healthy
+    networks:
+      - dionysus
+
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.9-alpine
+    container_name: dionysus-nginx-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DEFAULT_HOST: ${PUBLIC_HOST:-localhost}
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - nginx-certs:/etc/nginx/certs:ro
+      - nginx-vhost:/etc/nginx/vhost.d
+      - nginx-html:/usr/share/nginx/html
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dionysus
+
+  acme-companion:
+    image: nginxproxy/acme-companion:2.6.2
+    container_name: dionysus-acme-companion
+    restart: unless-stopped
+    environment:
+      NGINX_PROXY_CONTAINER: dionysus-nginx-proxy
+      DEFAULT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - nginx-certs:/etc/nginx/certs
+      - nginx-vhost:/etc/nginx/vhost.d
+      - nginx-html:/usr/share/nginx/html
+      - acme-state:/etc/acme.sh
+    depends_on:
+      nginx-proxy:
         condition: service_healthy
     networks:
       - dionysus
@@ -118,21 +255,22 @@ services:
       dockerfile: svelte.Dockerfile
     restart: unless-stopped
     environment:
-      # Browser-facing URLs stay on localhost; server-side session checks use the network.
-      # adapter-node assumes HTTPS unless its public origin is configured.
-      ORIGIN: ${ORIGIN:-http://localhost:3000}
-      PUBLIC_AUTH_URL: http://localhost:8000
+      ORIGIN: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}
+      PUBLIC_AUTH_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}
       PUBLIC_API_URL: http://oidc:8000
-      PUBLIC_AUTH_CALLBACK_URL: http://localhost:8000/auth/callback
-      PUBLIC_CHAT_URL: ws://localhost:9001
+      PUBLIC_AUTH_CALLBACK_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}/auth/callback
+      PUBLIC_CHAT_URL: ${CHAT_SCHEME:-ws}://${PUBLIC_HOST:-localhost}/chat
       USER_SERVICE_URL: http://user:50052
       AVATAR_UPLOAD_DIR: /app/uploads
       BODY_SIZE_LIMIT: 12M
       RECOMMENDATION_SERVICE_URL: http://recommendation:50053
+      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
+      VIRTUAL_PATH: /
+      VIRTUAL_PORT: 3000
+      LETSENCRYPT_HOST: ${LETSENCRYPT_HOST:-}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
     volumes:
       - ../svelte/uploads:/app/uploads
-    ports:
-      - "3000:3000"
     depends_on:
       oidc:
         condition: service_started
@@ -142,9 +280,20 @@ services:
         condition: service_healthy
       chat:
         condition: service_started
+      media-server:
+        condition: service_healthy
     networks:
       - dionysus
 
 networks:
   dionysus:
     driver: bridge
+
+volumes:
+  acme-state:
+  import-data:
+  media-data:
+  nginx-certs:
+  nginx-html:
+  nginx-vhost:
+  ollama-data:

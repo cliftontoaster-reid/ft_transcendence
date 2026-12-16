@@ -98,8 +98,12 @@ mod tests {
     let media_id = Uuid::new_v4();
     let dir = root.join(media_id.to_string());
     tokio::fs::create_dir_all(&dir).await.expect("temp dir");
-    tokio::fs::write(dir.join("notes.txt"), b"x").await.expect("write");
-    tokio::fs::write(dir.join("source.MKV"), b"x").await.expect("write");
+    tokio::fs::write(dir.join("notes.txt"), b"x")
+      .await
+      .expect("write");
+    tokio::fs::write(dir.join("source.MKV"), b"x")
+      .await
+      .expect("write");
 
     let resolved = resolve_source(&root, &media_id, MediaTrackType::Video).await;
     assert_eq!(resolved, Some(dir.join("source.MKV")));
@@ -122,9 +126,15 @@ mod tests {
     let root = temp_root("db");
     let dir = root.join(media_id.to_string());
     tokio::fs::create_dir_all(&dir).await.expect("temp dir");
-    tokio::fs::write(dir.join("video-0.mkv"), b"x").await.expect("write");
-    tokio::fs::write(dir.join("video-1.mkv"), b"x").await.expect("write");
-    tokio::fs::write(dir.join("audio-0.mka"), b"x").await.expect("write");
+    tokio::fs::write(dir.join("video-0.mkv"), b"x")
+      .await
+      .expect("write");
+    tokio::fs::write(dir.join("video-1.mkv"), b"x")
+      .await
+      .expect("write");
+    tokio::fs::write(dir.join("audio-0.mka"), b"x")
+      .await
+      .expect("write");
 
     use dionysus_db::models::{NewMedia, NewMediaTrack};
     use dionysus_db::types::media_kind::MediaKind;
@@ -168,13 +178,19 @@ mod tests {
     }
 
     let video = resolve_source(&root, &media_id, MediaTrackType::Video).await;
-    assert_eq!(video, Some(dir.join("video-1.mkv")), "default video track wins");
+    assert_eq!(
+      video,
+      Some(dir.join("video-1.mkv")),
+      "default video track wins"
+    );
     let audio = resolve_source(&root, &media_id, MediaTrackType::Audio).await;
     assert_eq!(audio, Some(dir.join("audio-0.mka")));
 
     diesel::delete(dionysus_db::schema::media::table.find(media_id))
       .execute(&mut conn)
       .expect("cleanup");
-    tokio::fs::remove_dir_all(&root).await.expect("cleanup files");
+    tokio::fs::remove_dir_all(&root)
+      .await
+      .expect("cleanup files");
   }
 }
