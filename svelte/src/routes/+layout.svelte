@@ -154,7 +154,7 @@
 			{/if}
 		</div>
 
-		<!-- Bouton menu burger (mobile) -->
+		<!-- Mobile hamburger menu -->
 		<button
 			type="button"
 			class="mobile-menu-btn"
@@ -173,7 +173,7 @@
 		</button>
 	</nav>
 
-	<!-- Panneau de navigation mobile -->
+	<!-- Mobile navigation drawer -->
 	{#if mobileMenuOpen}
 		<div id="mobile-nav-drawer" class="mobile-drawer">
 			<a
@@ -462,7 +462,7 @@
 		font-weight: 600;
 	}
 
-	/* Caché sur desktop */
+	/* Hidden on desktop */
 	.mobile-menu-btn,
 	.mobile-drawer {
 		display: none;

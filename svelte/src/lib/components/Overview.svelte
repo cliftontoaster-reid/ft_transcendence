@@ -12,18 +12,18 @@
     onSecondaryClick
   } = $props();
 
-	// Variable pour gérer l'ouverture de la modale "More infos"
+	// Track whether the "More info" modal is open.
 	let isModalOpen = $state(false);
 </script>
 
 <div class="overview-container">
-	<!-- Image de fond -->
+	<!-- Background image -->
 	<img src={imageUrl} alt={title} class="overview-bg" loading="eager" />
 
-	<!-- Overlay sombre pour la lisibilité du texte -->
+	<!-- Dark overlay for text contrast -->
 	<div class="overview-overlay"></div>
 
-	<!-- Contenu texte + boutons superposés -->
+	<!-- Text and overlaid buttons -->
 	<div class="overview-content">
 		<h1 class="title">{title}</h1>
 		{#if description}
@@ -61,7 +61,7 @@
 	</div>
 </div>
 
-<!-- Modale d'informations (More infos) -->
+<!-- Information modal -->
 {#if isModalOpen}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
