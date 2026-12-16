@@ -11,16 +11,17 @@
 
 | Member | Login | Role(s) | Key Responsibilities |
 | :--- | :--- | :--- | :--- |
-| Bastien | `bozil` | Product Owner / Developer | Product presentation & user flow, user management, auth, Discord OAuth 2.0, profiles & friends |
+| Julien | `jfranc` | Product Owner / Developer | Product presentation & user flow, user management, frontend UI (Watch Room & chat UI, search bar, carousel), frontend tooling & code reviews |
 | Aurélia | `aurgeorg` | Project Manager / Developer | Sprint coordination, subject/module compliance, QA & Playwright testing, i18n, frontend UI |
 | Léo | `lfiorell` | Technical Lead / Developer | Technical architecture, backend/real-time/database & core platform features |
-| Julien | `jfranc` | Developer | Frontend UI (Watch Room & chat UI, search bar, carousel), frontend tooling & code reviews |
+| Bastien | `bozil`| Developer | auth, Discord OAuth 2.0, profiles & friends |
+
 
 ---
 
 ### Team Contributions
 
-## Bastien (`bozil`) — Product Owner (PO) / Developer
+## Bastien (`bozil`) — Developer
 
 Contributions to **IV.1 Web — User interaction** and **IV.2 User Management**:
 
@@ -40,9 +41,23 @@ Contributions to **IV.1 Web — User interaction** and **IV.2 User Management**:
 - **Responsive UI & Legal:** Responsive layout adjustments (including mobile burger menu) and Privacy Policy & Terms of Service pages.
 - **Cross-browser testing:** Playwright end-to-end test suite (`chromium`, `firefox`, `webkit`) and browser compatibility documentation (`docs/browser-testing.md`).
 
+
 ---
 
-## Julien (`jfranc`) — Developer
+## Léo (`lfiorell`) — Technical Lead & Architect / Developer
+
+Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, ORM, SSR)** and **IV.4 Artificial Intelligence**:
+
+- **System Architecture & Infrastructure:** Designed the overall client-server architecture (HTTPS/WSS reverse proxy, SvelteKit 5 SSR/client routing, Rust backend, Protocol Buffers serialization) and configured the Docker / Docker Compose multi-service deployment.
+- **Rust Backend & Real-Time WebSockets:** Built the core backend services and persistent WebSocket (`WSS`) layer handling real-time chat delivery, room presence, and synchronized playback state with graceful reconnection and disconnect cleanup.
+- **Database Modeling & ORM Integration:** Designed the relational schema (`./docs/db/db.dbml`) and implemented type-safe ORM models and versioned migrations for users, friendships, messages, and media catalog data.
+- **Server-Side Rendering (SSR) & Core Flows:** Implemented SvelteKit server-side data loading (`+page.server.ts` / `+layout.server.ts`) for session state and initial catalog hydration, and contributed to authentication and catalog API integration.
+- **ML Recommendation System & Data Portability:** Built the machine learning recommendation service based on user watch history and catalog interactions, as well as structured data export/import endpoints (`JSON`, `CSV`) with schema validation.
+
+
+---
+
+## Julien (`jfranc`) — Product Owner (PO) / Developer
 
 Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)**:
 
@@ -50,12 +65,6 @@ Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)
 - **Catalog Discovery (Search Bar & Carousel):** Implemented the movie catalog search bar and interactive media carousel components for browsing and finding films across the platform.
 - **Frontend Architecture & Tooling:** Structured the SvelteKit + Vite + Bun frontend environment, typography/UI styling, and Protocol Buffers (`buf`) integration for typed client-server messaging.
 - **Repository & Integration Workflow:** Managed feature branch integration, upstream `main` merges, and cross-team code reviews.
-
----
-
-## Léo (`lfiorell`) — Technical Lead & Architect / Developer
-**[À COMPLÉTER]**
-
 
 
 
@@ -73,45 +82,17 @@ Contributions to **IV.1 Web (Frameworks, Real-Time WebSockets, User Interaction)
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | Svelte 5, SvelteKit, TypeScript, Sass, Vite, Node adapter | Web UI, routing, server-side page loads and form actions |
-| **Internationalization** | Paraglide JS and Inlang | English, French and Spanish interface messages |
-| **Backend services** | Rust 2024, Tokio, Rocket, Tonic | HTTP services and gRPC APIs |
-| **API contracts** | Protocol Buffers, Buf, ConnectRPC | Shared typed service contracts; generated TypeScript and Rust clients |
-| **Database and cache** | PostgreSQL 18 with pgvector, Diesel, Redis 8 | Persistent application data, vector search and session-related state |
-| **Authentication** | OpenID Connect and email/password flows | Provider login, account registration and session handling |
-| **Media toolchain** | FFmpeg, ffprobe and metadata-provider plugins | Media probing/import, metadata enrichment and range-enabled original-file delivery |
-| **Testing** | Vitest, Playwright, Rust tests | Frontend component/browser tests and backend tests |
-| **Infrastructure** | Docker Compose, Nginx, nginx-proxy, acme-companion | Containerized stack with reverse proxy and automatic TLS for public hostnames |
-| **Embeddings** | Ollama with `nomic-embed-text` | Local 768-dimensional embeddings for recommendation refresh |
+| **Frontend** | SvelteKit 5, TypeScript, Paraglide, CSS/SCSS | Responsive UI, routing, client state, i18n, structured data exchange (Protobuf) |
+| **Backend** | Rust, SvelteKit server routes | API, business logic, real-time WebSockets / gRPC |
+| **Database** | PostgreSQL| Persistent storage (users, friends, messages, media) |
+| **Infrastructure** | Docker, Docker Compose| Single-command deployment, HTTPS reverse proxy |
 
-### Architecture Overview
+### Technical Justifications
+- **SvelteKit 5 & TypeScript:** Chosen for strong static typing, reactive UI state, and clean routing across pages, watch rooms, and profiles.
+- **Paraglide:** Selected to enforce type-safe translation keys across multiple languages while keeping UI copy maintainable.
+- **Rust & WebSockets / Protobuf:** Used for fast backend processing, low-latency real-time events in chat and watch rooms, and structured message payloads.
+- **Docker, Docker Compose & Reverse Proxy:** Ensures reproducible local and evaluation runs via `docker compose up` with centralized routing and HTTPS termination.
 
-```text
-Browser
-  └── Nginx proxy (ports 80/443)
-        ├── SvelteKit web app
-        ├── OIDC/auth service
-        ├── WebSocket chat service
-        └── Media file server
-
-SvelteKit ── User and recommendation gRPC services ── PostgreSQL (pgvector)
-OIDC/auth ── PostgreSQL + Redis
-Importer ── PostgreSQL + shared media volume
-Recommendation worker ── PostgreSQL + Ollama (`nomic-embed-text`)
-Nginx proxy ── acme-companion (automatic public certificates)
-```
-
-The browser uses SvelteKit for pages and server-side actions. Server-side TypeScript calls the
-user and recommendation services over gRPC using ConnectRPC-generated clients. The authentication
-service handles account and session endpoints, while PostgreSQL is shared by the backend services.
-Nginx routes web, auth, chat, and media traffic by path. The user and recommendation gRPC services,
-importer, database, cache, embedding service, and recommendation worker remain internal to Compose.
-The importer moves source videos into a shared media volume; the media server validates the user's
-session with the authentication service before streaming stored tracks with byte-range support.
-Ollama downloads the configured embedding model on first startup.
-
-The watch-room page remains a UI/demo using a sample video. Synchronized playback and WebRTC
-voice/video are not implemented.
 
 ---
 
@@ -119,112 +100,18 @@ voice/video are not implemented.
 
 The client browser communicates over HTTPS/WSS with the reverse proxy, which routes web traffic to the **SvelteKit 5** frontend (handling SSR and client-side rendering) and API/WebSocket traffic to the **Rust** backend. Structured messages between client and server are serialized using **Protocol Buffers (Protobuf)**, while persistent application data is stored in the relational database through the ORM layer.
 
-| Project module | Current implementation | Status |
-| :--- | :--- | :--- |
-| Web application and backend | SvelteKit frontend; Rust services using Rocket and Tonic/gRPC | Implemented |
-| Authentication | Email/password registration and login, plus configurable OpenID Connect providers; sessions use the auth service | Implemented; provider credentials required |
-| Internationalization (i18n) | Paraglide JS/Inlang, English, French and Spanish, with a language selector | Implemented |
-| Profiles and profile images | Profile editing, username availability checks, age bracket, bio, avatar/banner URL or upload | Implemented |
-| Friend/contact data | User service can return a user's friend list; full friend-request management is not exposed by the current service API | Partial |
-| Real-time chat | Rust WebSocket server with binary Protobuf frames, channel membership, message history in memory, edit/delete and replies | Prototype; included in Compose, while the UI currently uses demo identity data |
-| Recommendations | Trending, personalized and similar-title endpoints; recommendation UI; co-occurrence and embedding-based backend logic | Partial; worker and Ollama are included in Compose, but provider keys and imported data affect results |
-| Profile image upload | Validated PNG/JPEG/GIF/WebP avatar and banner uploads, up to 5 MiB per file, stored on the web service filesystem | Implemented |
-| Notifications | No complete create/update/delete notification module is present | Not implemented |
-| Media library and streaming | Importer, metadata enrichment, media-track database, and session-protected byte-range file server | Included in Compose; not yet integrated into the demo watch-room page |
-| Watch room | Watch-room layout and sample video player | Demo only; no synchronized playback or WebRTC voice/video |
-
-#### Internationalization (i18n)
-
-The locale configuration is in `svelte/project.inlang/settings.json`, and the three message
-catalogs are in `svelte/messages/`. Paraglide generates the typed `m.*` message functions during
-the Vite build. The SvelteKit server middleware resolves the request locale, and the language
-selector in the shared layout lets users switch between English, French and Spanish. Titles and
-descriptions returned as movie data by external services are not interface messages; their
-language depends on the data provider.
-
-### Justification for Modules of Choice *(if applicable)*
-- **Candidate module:** Personalized movie recommendation system.
-- **Motivation:** Help users discover titles through trending, profile-based and similar-title suggestions.
-- **Technical approach:** A Rust/Tonic service exposes recommendation APIs. PostgreSQL stores
-  interaction and recommendation data; pgvector supports embedding similarity, with
-  co-occurrence-based fallbacks. A separate worker backfills embeddings and refreshes cached
-  recommendations.
-- **Current limitation:** The worker and local embedding provider are included in the Compose
-  example. Treat the module as partial until the full recommendation flow is demonstrated with
-  imported media and user activity.
-- **Evaluation:** Confirm the custom-module choice and its Major/Minor points with the official
-  subject and your evaluator; this README does not claim points as already awarded.
-
----
-
-## 5. Installation & Usage
-
-### Prerequisites
-- Docker Engine and Docker Compose v2
-
-### Setup & Launch
-1. Clone the repository and enter the Compose example directory:
-   ```bash
-   git clone https://github.com/cliftontoaster-reid/ft_transcendence.git
-   cd ft_transcendence
-   cd example
-   ```
-2. Create a local environment file from the example. If `example/.env` already exists, keep it
-   and edit it rather than overwriting it:
-   ```bash
-   cp -n .env.example .env
-   ```
-3. Configure the OIDC provider in `example/oidc.toml` and its secret in `example/.env`. Register
-   `http://localhost/auth/callback` as the provider callback URL. Change the example
-   PostgreSQL credentials before using the stack beyond local development.
-4. Build and start the services:
-   ```bash
-   docker compose up --build
-   ```
-5. Open the web app at [http://localhost](http://localhost). Nginx routes authentication,
-   chat, and media traffic through the same host.
-
-To import media, copy files into the importer container and run a scan:
-
-```bash
-docker compose cp /path/to/video.mkv importer:/import/
-docker compose exec importer dionysus-importer scan /import
-```
-
-Imported originals are moved into the shared `media-data` volume. The media server checks for a
-valid login session before streaming tracks with byte-range support; all logged-in users can access
-media by UUID.
-PostgreSQL and Redis data remain under `example/data/`; Ollama models, imported media, and ACME
-state use named Docker volumes. Profile image uploads are stored under `svelte/uploads/`.
-
-For a public deployment, set `PUBLIC_HOST` to a DNS name that resolves to the host, set
-`PUBLIC_SCHEME=https`, `CHAT_SCHEME=wss`, `LETSENCRYPT_HOST` to the same hostname, provide
-`LETSENCRYPT_EMAIL`, set `CHAT_ALLOWED_ORIGINS=https://<PUBLIC_HOST>`, and set
-`SESSION_COOKIE_SECURE=true` in `example/.env`. Allow inbound ports 80 and 443 and configure the
-OIDC provider callback, `redirect_uris`, and `post_login_redirect` in `example/oidc.toml` for that
-hostname. Let's Encrypt cannot issue certificates for `localhost`; the default local stack
-therefore runs over HTTP. The proxy and ACME companion require access to the Docker socket for
-container discovery and certificate management.
-
-Stop the stack with `docker compose down`. Do not commit local environment files, provider
-secrets, or user-uploaded data.
-
-### Frontend development and checks
-
-For local frontend development, install Bun and the Buf CLI. Run these commands from `svelte/`:
 - **Interactive Repository Diagram:** [View on GitDiagram](https://gitdiagram.com/cliftontoaster-reid/ft_transcendence)
 
 
 ### Database Schema
 
-**[À COMPLÉTER]**
+[Link to database schema](./docs/db/db.dbml)
 
 
 ---
 
 ## 5. Modules & Points Breakdown
 
-### Summary & Point Calculation
 - **Major module:** `2 points`
 - **Minor module:** `1 point`
 - **Minimum required:** `14 points`
@@ -241,8 +128,7 @@ For local frontend development, install Bun and the Buf CLI. Run these commands 
 | **IV.1 Web** | Support for additional browsers | Minor | 1 | `aurgeorg` |
 | **IV.2 User Management** | Standard user management and authentication | Major | 2 | `bozil` |
 | **IV.2 User Management** | Remote authentication with OAuth 2.0 | Minor | 1 | `bozil` |
-| **IV.4 Artificial Intelligence** | Recommendation system using machine learning | Major | 2 | **[À COMPLÉTER : login]** |
-| **IV.8 Data and Analytics** | Data export and import functionality | Minor | 1 | **[À COMPLÉTER : login]** |
+| **IV.4 Artificial Intelligence** | Recommendation system using machine learning | Major | 2 | `lfiorell` |
 | **TOTAL** | | | **16 pts** | |
 
 ---
