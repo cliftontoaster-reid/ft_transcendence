@@ -92,7 +92,7 @@
 			data-sveltekit-reload
 			onclick={closeMobileMenu}
 		>
-			Dyonisus
+			Dionysus
 		</a>
 
 		<div class="nav-search">
