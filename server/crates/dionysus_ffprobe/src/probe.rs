@@ -72,7 +72,7 @@ mod tests {
   // --- integration: real ffprobe against a generated fixture ---
 
   /// Generate (once) a 6s 1080p MKV with one video, one audio, and one
-  /// English subtitle stream. Requires ffmpeg, like dionysus_ffmpeg's tests.
+  /// English subtitle stream. Requires ffmpeg.
   fn fixture_path() -> PathBuf {
     let dir = std::env::temp_dir().join("dionysus_ffprobe_tests");
     std::fs::create_dir_all(&dir).unwrap();

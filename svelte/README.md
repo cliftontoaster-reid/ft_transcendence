@@ -20,21 +20,39 @@ bun x sv@0.17.0 create --template minimal --types ts --add prettier eslint vites
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Install dependencies with Bun and make sure the Buf CLI is available on your `PATH`.
+The development and build scripts generate the Protobuf sources using the repository's
+`buf.gen.yaml` configuration.
 
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+bun install
+bun run dev
 ```
+
+### Discord authentication in development
+
+Start the services from `example/` with `docker compose up --build`. In Discord's
+application settings, register `http://localhost:8000/auth/callback` as the redirect URI.
+The checked-in `example/oidc.toml` redirects successful logins to the Docker app at
+`http://localhost:3000/`. When using the Svelte dev server instead, set
+`PUBLIC_APP_URL=http://localhost:5173/` in `example/.env` and change
+`post_login_redirect` in `example/oidc.toml` to `http://localhost:5173/`.
+For a deployed web app, set `ORIGIN` to its public origin (including `https://` when applicable).
+
+## User interaction
+
+After signing in, use the chat sidebar to add friends by username, open their
+profiles, or start a direct conversation. Friend relationships are stored by
+the user service; chat messages are currently held in memory by the chat service
+and are cleared when it restarts. When changing the web app's origin, update
+`CHAT_ALLOWED_ORIGINS` and `PUBLIC_CHAT_URL` for the chat and web services.
 
 ## Building
 
 To create a production version of your app:
 
 ```sh
-npm run build
+bun run build
 ```
 
 You can preview the production build with `npm run preview`.

@@ -30,12 +30,12 @@ FROM oven/bun:alpine AS build
 WORKDIR /workspace
 
 COPY ./svelte/package.json ./svelte/bun.lock ./
-RUN bun install --frozen-lockfile
+RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY ./svelte .
 COPY --from=buf-build /workspace/gen ./src/lib/proto
 
-RUN bun run build
+RUN bun run prepare && bun run vite build
 
 FROM oven/bun:alpine AS production
 
@@ -46,7 +46,7 @@ ENV HOST=0.0.0.0
 ENV PORT=3000
 
 COPY ./svelte/package.json ./svelte/bun.lock ./
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --production --ignore-scripts
 
 COPY --from=build /workspace/build ./build
 

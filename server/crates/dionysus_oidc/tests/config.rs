@@ -62,6 +62,10 @@ fn parses_discord_oidc_configuration() {
 
   assert_eq!(config.default, "discord");
   assert_eq!(
+    config.post_login_redirect,
+    Some(Url::parse("http://localhost:5173/").unwrap())
+  );
+  assert_eq!(
     provider.issuer_url,
     Url::parse("https://discord.com").unwrap()
   );
@@ -72,5 +76,23 @@ fn parses_discord_oidc_configuration() {
     dionysus_oidc::model::config::SecretReference::EnvironmentVariable(
       "DISCORD_CLIENT_SECRET".to_string()
     )
+  );
+}
+
+#[test]
+fn example_compose_configuration_redirects_to_the_menu() {
+  let config: toml::Value =
+    toml::from_str(include_str!("../../../../example/oidc.toml")).unwrap();
+
+  let config: OidcConfig = config
+    .get("oidc")
+    .cloned()
+    .map(toml::Value::try_into)
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(
+    config.post_login_redirect,
+    Some(Url::parse("http://localhost:3000/").unwrap())
   );
 }

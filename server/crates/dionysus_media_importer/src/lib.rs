@@ -1,9 +1,6 @@
-//! Media import pipeline: scan a directory, losslessly split each container
-//! into per-track files via the encoder's `SplitTracks` gRPC, verify the
-//! outputs, and record `media`/`media_track` rows before deleting the
-//! original. Metadata enrichment (TMDB/OMDb here, WASM plugins in Phase 6)
-//! then resolves ids, fetches provider data, and stores translations,
-//! external ids, and images.
+//! Media import pipeline: move each source container into the media library
+//! unchanged, record its probed tracks, and enrich it with provider metadata
+//! (TMDB/OMDb here, WASM plugins in Phase 6).
 
 pub mod config;
 pub mod metadata;

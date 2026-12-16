@@ -115,6 +115,7 @@ pub struct User {
   pub display_name: String,
   pub email: Option<String>,
   pub avatar_url: Option<String>,
+  pub banner_url: Option<String>,
   pub created_at: DateTime<Utc>,
   pub updated_at: DateTime<Utc>,
   pub disabled: bool,
@@ -140,6 +141,7 @@ pub struct UserProfileChanges<'a> {
   pub display_name: Option<&'a str>,
   pub bio: Option<&'a str>,
   pub avatar_url: Option<&'a str>,
+  pub banner_url: Option<&'a str>,
   pub age_bracket: Option<i32>,
 }
 
@@ -292,8 +294,8 @@ pub struct Media {
   pub release_year: Option<i16>,
   pub season_number: Option<i32>,
   pub episode_number: Option<i32>,
-  /// Where the file came from, kept as provenance even after the original
-  /// is deleted post-split.
+  /// Where the file came from, kept as provenance after moving it into
+  /// the media library.
   pub original_path: Option<String>,
 }
 
@@ -391,7 +393,7 @@ pub struct MediaTrack {
   pub track_type: MediaTrackType,
   pub locale: String,
   pub storage_path: String,
-  /// Stream index of the track in the original (now deleted) container.
+  /// Stream index of the track in the original container.
   pub track_index: i32,
   pub codec: Option<String>,
   pub is_default: bool,

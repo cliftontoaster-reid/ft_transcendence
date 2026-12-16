@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import type { ChatMessage as ChatMessageData } from '$lib/chat/store.svelte';
 	import ChatMessage from './ChatMessage.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let {
 		messages,
@@ -9,7 +10,8 @@
 		isDirectMessage,
 		channelName,
 		onReply,
-		onReact
+		onReact,
+		onOpenProfile
 	}: {
 		messages: ChatMessageData[];
 		currentUserId: string | null;
@@ -17,6 +19,7 @@
 		channelName: string;
 		onReply: (message: ChatMessageData) => void;
 		onReact: (message: ChatMessageData, emoji: string, existingReplyId?: string) => void;
+		onOpenProfile: (userId: string) => void;
 	} = $props();
 
 	let messagesElement: HTMLDivElement | null = null;
@@ -90,21 +93,22 @@
 <div class="chat-messages" aria-live="polite" role="log" bind:this={messagesElement}>
 	{#if messages.length === 0}
 		<p class="empty-chat">
-			{isDirectMessage && channelName !== 'Chat général'
-				? `Commencez une conversation avec ${channelName}.`
-				: 'Aucun message pour le moment.'}
+			{isDirectMessage && channelName !== m.chat_general_channel_name()
+				? m.chat_empty_dm({ channel: channelName })
+				: m.chat_empty_general()}
 		</p>
 	{:else}
 		{#each messages.filter((message) => !message.repliesTo) as message (message.id)}
 			<div class="message-group" class:own={message.isOwn} class:other={!message.isOwn}>
 				<ChatMessage
 					{message}
-					isOwn={!!currentUserId && message.senderId === currentUserId}
+					isOwn={message.isOwn}
 					isEmojiPickerOpen={reactionPickerMessageId === message.id}
 					onToggleEmojiPicker={() => toggleReactionPicker(message.id)}
 					onReply={() => onReply(message)}
 					onReact={(emoji: string) =>
 						onReact(message, emoji, getUserReactionReply(message.id, emoji)?.id)}
+					onOpenProfile={() => onOpenProfile(message.senderId)}
 				/>
 
 				{#if Object.keys(getGroupedReactions(message.id)).length > 0}
@@ -120,7 +124,7 @@
 									type="button"
 									class="emoji-pill"
 									class:reacted={hasUserReacted(message.id, emoji)}
-									aria-label={`Réagir avec ${emoji} (${count})`}
+									aria-label={m.chat_reaction_label({ emoji, count })}
 									onfocus={() => (hoveredReaction = { messageId: message.id, emoji })}
 									onblur={() => (hoveredReaction = null)}
 									onclick={() =>
@@ -134,7 +138,7 @@
 
 								{#if hoveredReaction?.messageId === message.id && hoveredReaction?.emoji === emoji}
 									<div class="reaction-popover" role="tooltip">
-										<span class="popover-title">{emoji} réagi par :</span>
+										<span class="popover-title">{m.chat_reaction_users({ emoji })}</span>
 										<ul>
 											{#each getUsersForReaction(message.id, emoji) as senderName}
 												<li>{senderName}</li>
@@ -150,8 +154,8 @@
 				{#if getTextReplies(message.id).length > 0}
 					<div class="replies" class:own={message.isOwn} class:other={!message.isOwn}>
 						{#each getTextReplies(message.id) as reply (reply.id)}
-							<div class="reply" title={`Réponse de ${reply.senderName}`}>
-								<span class="reply-sender">{reply.senderName} :</span>
+							<div class="reply" title={m.chat_reply_title_from({ name: reply.senderName })}>
+								<span class="reply-sender">{m.chat_reply_sender({ name: reply.senderName })}</span>
 								{reply.text}
 							</div>
 						{/each}
@@ -187,6 +191,14 @@
         flex-direction: column;
         gap: 0.35rem;
     }
+
+	.message-group.own {
+		align-items: flex-end;
+	}
+
+	.message-group.other {
+		align-items: flex-start;
+	}
 
     .reactions {
         display: flex;
