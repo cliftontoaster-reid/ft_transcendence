@@ -459,8 +459,8 @@ mod tests {
       .load(&mut conn)
       .expect("genres");
     assert_eq!(genres.len(), 2);
-    assert!(genres.contains(&"Action".to_string()));
-    assert!(genres.contains(&"Science Fiction".to_string()));
+    assert!(genres.iter().any(|i| i == "Action"));
+    assert!(genres.iter().any(|i| i == "Science Fiction"));
 
     let credits: Vec<dionysus_db::models::MediaCredit> = schema::media_credit::table
       .filter(schema::media_credit::media_id.eq(media_id))

@@ -8,24 +8,24 @@ name = "dionysus-importer"
 path = "src/main.rs"
 
 [dependencies]
-blake3 = "1.8.7"
-clap = { version = "4.6.7", features = ["derive"] }
-diesel = { version = "2.3.14", features = ["postgres"] }
+blake3 = "1.8.9"
+clap = { version = "4.6.10", features = ["derive"] }
+diesel = { version = "2.4.1", features = ["postgres"] }
 dionysus_db = { version = "0.1.0", path = "../dionysus_db" }
 dionysus_ffprobe = { version = "0.1.0", path = "../dionysus_ffprobe" }
 dionysus_metadata = { version = "0.1.0", path = "../dionysus_metadata" }
 dionysus_metadata_providers = { version = "0.1.0", path = "../dionysus_metadata_providers" }
 dionysus_metadata_wasm = { version = "0.1.0", path = "../dionysus_metadata_wasm" }
-regex = "1.13.1"
-rocket = { version = "0.5.2", features = ["json"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+regex = "1.13.2"
+rocket = { version = "0.5.4", features = ["json"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["full"] }
-tracing = { version = "0.1.44", features = ["async-await"] }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tokio = { version = "1.54.2", features = ["full"] }
+tracing = { version = "0.1.45", features = ["async-await"] }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
-walkdir = "2.5.0"
+walkdir = "2.5.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"
