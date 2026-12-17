@@ -157,7 +157,7 @@
 	"legal_privacy_s3_title": "3. Sécurité et conservation",
 	"legal_privacy_s3_body": "Toutes les communications sont chiffrées via HTTPS/WSS et les mots de passe sont hachés avant stockage. Vos données sont conservées tant que votre compte reste actif.",
 	"legal_privacy_s4_title": "4. Vos droits",
-	"legal_privacy_s4_body": "Vous pouvez à tout moment modifier vos informations de profil, retirer des contacts, supprimer les contenus vidéo que vous avez importés ou demander la suppression définitive de votre compte.",
+	"legal_privacy_s4_body": "Vous pouvez à tout moment modifier vos informations de profil ou retirer des contacts.",
 	"legal_terms_title": "Conditions d'utilisation",
 	"legal_terms_s1_title": "1. Objet de la plateforme",
 	"legal_terms_s1_body": "Cette application permet aux utilisateurs inscrits d'organiser des sessions de visionnage synchronisé (watch rooms), de discuter en temps réel et de gérer une bibliothèque de contenus vidéo.",
