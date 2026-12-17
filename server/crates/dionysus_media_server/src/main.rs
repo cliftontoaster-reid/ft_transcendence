@@ -11,7 +11,7 @@ pub(crate) fn build_rocket(
   rocket::build()
     .manage(config)
     .manage(auth_service)
-    .mount("/", rocket::routes![media::video_file])
+    .mount("/", rocket::routes![media::video_file, media::poster_file])
 }
 
 #[rocket::launch]

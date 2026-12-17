@@ -1,10 +1,10 @@
 //! Best-effort filename → title/year/episode extraction. Feeds the metadata
-//! search (Phase 4+); when unsure, it returns a cleaned-up title and nothing
-//! else rather than guessing.
+//! search and, when no provider answers, the title stored for the catalog.
 
 use std::path::Path;
 use std::sync::LazyLock;
 
+use chrono::{Datelike, Utc};
 use regex::Regex;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -26,27 +26,102 @@ impl ParsedName {
 }
 
 static IMDB_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(tt\d{7,})\b").unwrap());
-static SXXEYY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bS(\d{1,2})E(\d{1,3})\b").unwrap());
-static X_EPISODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(\d{1,2})x(\d{2,3})\b").unwrap());
+static SXXEYY: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"(?i)\bS(\d{1,2})E(\d{1,3})\b").unwrap());
+static X_EPISODE: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"\b(\d{1,2})x(\d{2,3})\b").unwrap());
 static YEAR_IN_PARENS: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"[\[(](19|20)\d{2}[\])]").unwrap());
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19|20)\d{2}\b").unwrap());
 static BRACKET_GROUP: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"[\[(][^\])]*[\])]|\{[^}]*\}").unwrap());
+static DECIMAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d)\.(\d)([^0-9]|$)").unwrap());
+/// Private-use character holding dots in compound tokens (`DDP5.1`) while
+/// release-name separators are being flattened.
+const DECIMAL_SENTINEL: char = '\u{E000}';
 
-/// Scene/release tokens that end the title portion of a name.
-const QUALITY_TOKENS: &[&str] = &[
-  "2160p", "1080p", "720p", "576p", "480p", "4k", "uhd", "bluray", "bdrip", "brrip", "remux",
-  "webrip", "webdl", "web", "hdtv", "dvdrip", "dvd", "hdrip", "camrip", "hdcam", "x264", "x265",
-  "h264", "h265", "hevc", "avc", "xvid", "aac", "ac3", "eac3", "dts", "truehd", "atmos", "flac",
-  "opus", "ddp5", "dd5", "hdr", "hdr10", "dv", "sdr", "proper", "repack", "extended", "unrated",
-  "theatrical", "remastered", "internal", "limited", "multi", "dual", "subbed", "dubbed",
+/// Scene/release tokens that end the title portion of a name. A group glued
+/// onto a token (`x265-GROUP`, `Atmos-Santa-Claus`) is part of the same tag.
+const RELEASE_TOKENS: &[&str] = &[
+  "2160p",
+  "1080p",
+  "720p",
+  "576p",
+  "480p",
+  "4k",
+  "uhd",
+  "bluray",
+  "blu-ray",
+  "bdrip",
+  "brrip",
+  "remux",
+  "webrip",
+  "web-dl",
+  "webdl",
+  "web",
+  "hdtv",
+  "dvdrip",
+  "dvd",
+  "hdrip",
+  "camrip",
+  "hdcam",
+  "amzn",
+  "nf",
+  "dsnp",
+  "hmax",
+  "x264",
+  "x265",
+  "h264",
+  "h.264",
+  "h265",
+  "h.265",
+  "hevc",
+  "avc",
+  "xvid",
+  "aac",
+  "ac3",
+  "eac3",
+  "e-ac3",
+  "dts",
+  "dtshd",
+  "truehd",
+  "atmos",
+  "flac",
+  "opus",
+  "ddp5",
+  "ddp5.1",
+  "ddp51",
+  "dd5",
+  "dd5.1",
+  "dd51",
+  "5.1",
+  "10bit",
+  "8bit",
+  "hdr",
+  "hdr10",
+  "hdr10+",
+  "dv",
+  "dovi",
+  "sdr",
+  "proper",
+  "repack",
+  "extended",
+  "unrated",
+  "theatrical",
+  "remastered",
+  "internal",
+  "limited",
+  "multi",
+  "dual",
+  "subbed",
+  "dubbed",
 ];
 
 /// Parse a file *stem* (extension already stripped).
 pub fn parse(stem: &str) -> ParsedName {
+  let normalized = normalize(stem);
+  let mut rest = normalized.clone();
   let mut parsed_imdb_id: Option<String> = None;
-  let mut rest = stem.replace(['.', '_'], " ");
 
   if let Some(caps) = IMDB_ID.captures(&rest) {
     let full = caps.get(0).unwrap().as_str().to_string();
@@ -77,7 +152,7 @@ pub fn parse(stem: &str) -> ParsedName {
   let (year, rest) = take_year(rest);
 
   ParsedName {
-    title: clean_title(&rest),
+    title: clean_title(&rest, &normalized),
     year,
     season,
     episode,
@@ -94,10 +169,17 @@ pub fn parse_file_name(path: &Path) -> ParsedName {
   parse(&stem)
 }
 
+fn normalize(stem: &str) -> String {
+  let protected = DECIMAL.replace_all(stem, format!("$1{DECIMAL_SENTINEL}$2$3"));
+  protected
+    .replace(['.', '_'], " ")
+    .replace(DECIMAL_SENTINEL, ".")
+}
+
 /// A year counts when it sits in parentheses/brackets, or when a release
 /// tag (1080p, BluRay, …) follows it — `Blade.Runner.2049.1080p` keeps
-/// 2049 as part of the title because nothing marks it as a release year,
-/// and a bare trailing year (`Some Movie 2019`) is taken as the year.
+/// 2049 as part of the title because it is still a future release, and a
+/// bare trailing year (`Some Movie 2019`) is taken as the year.
 fn take_year(text: String) -> (Option<i16>, String) {
   if let Some(caps) = YEAR_IN_PARENS.captures(&text) {
     let full = caps.get(0).unwrap().as_str();
@@ -106,6 +188,7 @@ fn take_year(text: String) -> (Option<i16>, String) {
     return (year, rest);
   }
 
+  let latest = Utc::now().year() + 1;
   let mut chosen: Option<(i16, usize, usize)> = None; // year, match start, match end
   for caps in YEAR.captures_iter(&text) {
     let m = caps.get(0).unwrap();
@@ -113,8 +196,14 @@ fn take_year(text: String) -> (Option<i16>, String) {
       Ok(y) => y,
       Err(_) => continue,
     };
+    if i32::from(year) > latest {
+      continue;
+    }
     let after = text[m.end()..].trim_start();
-    let followed_by_tag = after.split_whitespace().next().is_some_and(is_quality_token);
+    let followed_by_tag = after
+      .split_whitespace()
+      .next()
+      .is_some_and(is_release_token);
     let is_trailing = after.is_empty();
     if followed_by_tag {
       chosen = Some((year, m.start(), m.end()));
@@ -134,19 +223,44 @@ fn take_year(text: String) -> (Option<i16>, String) {
   }
 }
 
-fn is_quality_token(token: &str) -> bool {
+fn is_release_token(token: &str) -> bool {
   let lower = token.to_lowercase();
-  // Release names append the group to the codec tag: "x264-GROUP".
-  let head = lower.split('-').next().unwrap_or(&lower);
-  QUALITY_TOKENS.contains(&lower.as_str()) || QUALITY_TOKENS.contains(&head)
+  let trimmed = lower.trim_matches(|c: char| !c.is_alphanumeric() && c != '.');
+  RELEASE_TOKENS.iter().any(|candidate| {
+    lower == *candidate
+      || trimmed == *candidate
+      || lower
+        .strip_prefix(candidate)
+        .is_some_and(|rest| rest.starts_with('-'))
+      || lower
+        .strip_suffix(candidate)
+        .is_some_and(|rest| rest.ends_with('-'))
+  })
 }
 
 /// The title ends at the first release tag; anything after it (codec, group,
-/// source) is naming noise, not title.
-fn clean_title(text: &str) -> String {
-  let tokens: Vec<&str> = text.split_whitespace().collect();
-  let cut = tokens.iter().position(|t| is_quality_token(t)).unwrap_or(tokens.len());
-  tokens[..cut].join(" ").trim().to_string()
+/// source) is naming noise, not title. Leading tags are skipped so a name
+/// that opens with one still yields a usable title.
+fn clean_title(text: &str, fallback: &str) -> String {
+  let title = title_from(text);
+  if !title.is_empty() {
+    return title;
+  }
+  title_from(fallback)
+}
+
+fn title_from(text: &str) -> String {
+  let mut tokens = Vec::new();
+  for token in text.split_whitespace() {
+    if is_release_token(token) {
+      if !tokens.is_empty() {
+        break;
+      }
+      continue;
+    }
+    tokens.push(token);
+  }
+  tokens.join(" ")
 }
 
 #[cfg(test)]
@@ -163,6 +277,49 @@ mod tests {
         ..Default::default()
       }
     );
+  }
+
+  #[test]
+  fn space_separated_scene_name() {
+    let parsed = parse("The Lego Movie 2 The Second Part 2019 1080p BluRay x265-RBG");
+    assert_eq!(parsed.title, "The Lego Movie 2 The Second Part");
+    assert_eq!(parsed.year, Some(2019));
+    assert!(!parsed.is_episode());
+  }
+
+  #[test]
+  fn dotted_web_release_with_audio_and_group() {
+    let parsed = parse("Klaus.2019.2160p.WEB-DL.x265.10bit.SDR.DDP5.1.Atmos-Santa-Claus");
+    assert_eq!(parsed.title, "Klaus");
+    assert_eq!(parsed.year, Some(2019));
+  }
+
+  #[test]
+  fn ten_bit_before_resolution_is_not_part_of_title() {
+    let parsed = parse("Movie.Name.10bit.1080p.BluRay.x265-GROUP");
+    assert_eq!(parsed.title, "Movie Name");
+    assert_eq!(parsed.year, None);
+  }
+
+  #[test]
+  fn future_year_stays_in_the_title() {
+    let parsed = parse("Blade.Runner.2049.1080p.BluRay");
+    assert_eq!(parsed.title, "Blade Runner 2049");
+    assert_eq!(parsed.year, None);
+  }
+
+  #[test]
+  fn hyphenated_title_survives_release_tags() {
+    let parsed = parse("Spider-Man.No.Way.Home.2021.1080p.WEB-DL");
+    assert_eq!(parsed.title, "Spider-Man No Way Home");
+    assert_eq!(parsed.year, Some(2021));
+  }
+
+  #[test]
+  fn leading_release_tag_does_not_empty_the_title() {
+    let parsed = parse("2160p.Movie.Name.2019.BluRay");
+    assert_eq!(parsed.title, "Movie Name");
+    assert_eq!(parsed.year, Some(2019));
   }
 
   #[test]
@@ -187,7 +344,10 @@ mod tests {
 
   #[test]
   fn imdb_id_is_case_insensitive_and_normalized() {
-    assert_eq!(parse("Movie.TT0137523.x264").imdb_id.as_deref(), Some("tt0137523"));
+    assert_eq!(
+      parse("Movie.TT0137523.x264").imdb_id.as_deref(),
+      Some("tt0137523")
+    );
   }
 
   #[test]
@@ -204,9 +364,7 @@ mod tests {
 
   #[test]
   fn numeric_title_keeps_its_number() {
-    // 2049 here is followed by a quality tag but is part of the title; the
-    // best-effort parser may read it as a year — documented trade-off. A
-    // number with no year shape (2001) must stay in the title.
+    // A number with no year shape (2001) must stay in the title.
     let parsed = parse("2001.A.Space.Odyssey.1080p.BluRay");
     assert_eq!(parsed.title, "2001 A Space Odyssey");
     assert_eq!(parsed.year, None);
@@ -230,6 +388,21 @@ mod tests {
     assert!(!parse("The.Matrix.1999.1080p").is_episode());
     // Half a pair is not an episode: don't guess.
     assert!(!parse("Season.3.Episode").is_episode());
+  }
+
+  #[test]
+  fn parse_file_name_handles_both_release_styles() {
+    let lego = parse_file_name(Path::new(
+      "/import/The Lego Movie 2 The Second Part 2019 1080p BluRay x265-RBG.mp4",
+    ));
+    assert_eq!(lego.title, "The Lego Movie 2 The Second Part");
+    assert_eq!(lego.year, Some(2019));
+
+    let klaus = parse_file_name(Path::new(
+      "/import/Klaus.2019.2160p.WEB-DL.x265.10bit.SDR.DDP5.1.Atmos-Santa-Claus.mkv",
+    ));
+    assert_eq!(klaus.title, "Klaus");
+    assert_eq!(klaus.year, Some(2019));
   }
 
   #[test]

@@ -148,7 +148,12 @@ impl TmdbProvider {
         &title,
         movie.overview.as_deref().unwrap_or_default(),
       ),
-      images: collect_images(&movie.images),
+      images: collect_images(
+        &movie.images,
+        &original_language,
+        movie.poster_path.as_deref(),
+        movie.backdrop_path.as_deref(),
+      ),
       credits: collect_credits(&movie.credits),
       external_ids,
       genres: genres(&movie.genres),
@@ -204,7 +209,12 @@ impl TmdbProvider {
         &title,
         show.overview.as_deref().unwrap_or_default(),
       ),
-      images: collect_images(&show.images),
+      images: collect_images(
+        &show.images,
+        &original_language,
+        show.poster_path.as_deref(),
+        show.backdrop_path.as_deref(),
+      ),
       credits: collect_credits(&show.credits),
       external_ids,
       genres: genres(&show.genres),
@@ -342,6 +352,8 @@ struct FindResult {
 struct MovieDetails {
   title: Option<String>,
   overview: Option<String>,
+  poster_path: Option<String>,
+  backdrop_path: Option<String>,
   release_date: Option<String>,
   runtime: Option<i64>,
   #[serde(default)]
@@ -360,6 +372,8 @@ struct MovieDetails {
 struct TvDetails {
   name: Option<String>,
   overview: Option<String>,
+  poster_path: Option<String>,
+  backdrop_path: Option<String>,
   first_air_date: Option<String>,
   #[serde(default)]
   genres: Vec<Genre>,
@@ -443,7 +457,7 @@ struct Images {
   backdrops: Vec<TmdbImage>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct TmdbImage {
   file_path: Option<String>,
   iso_639_1: Option<String>,
@@ -452,9 +466,12 @@ struct TmdbImage {
 
 // --- mapping --------------------------------------------------------------
 
-/// Per-locale titles/overviews from `translations`, falling back to the
-/// detail response itself when TMDB returns none. `summary` stays empty:
-/// the OMDb provider owns that field (per-field merge in the registry).
+/// Per-locale titles/overviews from `translations`. TMDB often leaves the
+/// original-language title empty (`data.title == ""`) and puts the canonical
+/// title on the detail response instead, so every missing field falls back to
+/// that top-level data. Entries with no data at all are still skipped; the
+/// final block supplies one row from the detail response when nothing usable
+/// came back. `summary` stays empty: the OMDb provider owns that field.
 fn translation_texts(
   translations: &Translations,
   original_language: &str,
@@ -465,9 +482,9 @@ fn translation_texts(
     .translations
     .iter()
     .filter_map(|t| {
-      let title = t.data.title.clone().unwrap_or_default();
-      let synopsis = t.data.overview.clone().unwrap_or_default();
-      if title.is_empty() && synopsis.is_empty() {
+      let translated_title = t.data.title.as_deref().filter(|v| is_set(v));
+      let translated_synopsis = t.data.overview.as_deref().filter(|v| is_set(v));
+      if translated_title.is_none() && translated_synopsis.is_none() {
         return None;
       }
       let locale = match t.iso_639_1.as_deref() {
@@ -476,8 +493,8 @@ fn translation_texts(
       };
       Some(LocalizedText {
         locale,
-        title,
-        synopsis,
+        title: translated_title.unwrap_or(fallback_title).to_string(),
+        synopsis: translated_synopsis.unwrap_or(fallback_synopsis).to_string(),
         summary: String::new(),
       })
     })
@@ -499,28 +516,69 @@ fn translation_texts(
   texts
 }
 
-fn collect_images(images: &Images) -> Vec<RemoteImage> {
+/// Use the detail response's `poster_path`/`backdrop_path` when the appended
+/// `images` block has nothing usable, and the top-level `original_language`
+/// for images TMDB leaves untagged.
+fn collect_images(
+  images: &Images,
+  original_language: &str,
+  poster_path: Option<&str>,
+  backdrop_path: Option<&str>,
+) -> Vec<RemoteImage> {
+  let mut posters = images.posters.clone();
+  if !posters.iter().any(has_path)
+    && let Some(path) = poster_path.filter(|p| p.starts_with('/'))
+  {
+    posters.push(TmdbImage {
+      file_path: Some(path.to_string()),
+      iso_639_1: None,
+      vote_average: None,
+    });
+  }
+  let mut backdrops = images.backdrops.clone();
+  if !backdrops.iter().any(has_path)
+    && let Some(path) = backdrop_path.filter(|p| p.starts_with('/'))
+  {
+    backdrops.push(TmdbImage {
+      file_path: Some(path.to_string()),
+      iso_639_1: None,
+      vote_average: None,
+    });
+  }
+
   let mut out = Vec::new();
   push_images(
     &mut out,
-    &images.posters,
+    &posters,
     MediaImageKind::Poster,
     MAX_POSTERS,
+    original_language,
   );
   push_images(
     &mut out,
-    &images.backdrops,
+    &backdrops,
     MediaImageKind::Backdrop,
     MAX_BACKDROPS,
+    original_language,
   );
   out
 }
 
-fn push_images(out: &mut Vec<RemoteImage>, images: &[TmdbImage], kind: MediaImageKind, cap: usize) {
-  let mut usable: Vec<&TmdbImage> = images
-    .iter()
-    .filter(|i| i.file_path.as_deref().is_some_and(|p| p.starts_with('/')))
-    .collect();
+fn has_path(image: &TmdbImage) -> bool {
+  image
+    .file_path
+    .as_deref()
+    .is_some_and(|p| p.starts_with('/'))
+}
+
+fn push_images(
+  out: &mut Vec<RemoteImage>,
+  images: &[TmdbImage],
+  kind: MediaImageKind,
+  cap: usize,
+  fallback_locale: &str,
+) {
+  let mut usable: Vec<&TmdbImage> = images.iter().filter(|i| has_path(i)).collect();
   // Best-voted first, so the cap drops the long tail.
   usable.sort_by(|a, b| {
     b.vote_average
@@ -529,14 +587,16 @@ fn push_images(out: &mut Vec<RemoteImage>, images: &[TmdbImage], kind: MediaImag
   });
   for image in usable.into_iter().take(cap) {
     let path = image.file_path.as_deref().unwrap_or_default();
+    let locale = image
+      .iso_639_1
+      .as_deref()
+      .filter(|l| !l.is_empty())
+      .or_else(|| (!fallback_locale.is_empty()).then_some(fallback_locale))
+      .map(str::to_string);
     out.push(RemoteImage {
       url: format!("{TMDB_IMAGE_BASE}{path}"),
       kind,
-      locale: image
-        .iso_639_1
-        .as_deref()
-        .filter(|l| !l.is_empty())
-        .map(str::to_string),
+      locale,
     });
   }
 }
@@ -811,7 +871,11 @@ mod tests {
       .find(|i| i.kind == MediaImageKind::Backdrop)
       .expect("backdrop");
     assert_eq!(backdrop.url, "https://image.tmdb.org/t/p/original/wide.jpg");
-    assert_eq!(backdrop.locale, None, "untagged image has no locale");
+    assert_eq!(
+      backdrop.locale.as_deref(),
+      Some("en"),
+      "untagged image inherits the top-level original language"
+    );
 
     // Two crew jobs for the same person collapse into one credit.
     let lana = meta
@@ -840,6 +904,57 @@ mod tests {
         .any(|c| c.name == "Lana Wachowski" && c.roles.len() == 1)
     );
     assert!(!meta.credits.iter().any(|c| c.name.is_empty()));
+  }
+
+  #[tokio::test]
+  async fn fetch_backfills_missing_translation_and_image_fields_from_detail() {
+    let server = MockServer::serve_json(
+      r#"{
+        "id": 508965,
+        "title": "Klaus",
+        "overview": "A selfish postman and a reclusive toymaker become friends.",
+        "poster_path": "/poster.jpg",
+        "backdrop_path": "/backdrop.jpg",
+        "release_date": "2019-11-08",
+        "original_language": "en",
+        "imdb_id": "tt4729430",
+        "translations": {"translations": [
+          {"iso_639_1": "en", "data": {"title": "", "overview": "Local English overview."}},
+          {"iso_639_1": "es", "data": {"title": "La leyenda de Klaus", "overview": ""}}
+        ]},
+        "images": {"posters": [], "backdrops": []}
+      }"#
+        .to_string(),
+    )
+    .await;
+    let tmdb = TmdbProvider::new("test-key").with_base_url(server.base_url());
+
+    let meta = tmdb.fetch("movie:508965").await.expect("fetch");
+    assert_eq!(meta.localized_texts.len(), 2);
+    let en = &meta.localized_texts[0];
+    assert_eq!(en.locale, "en");
+    assert_eq!(
+      en.title, "Klaus",
+      "empty translated title uses the detail title"
+    );
+    assert_eq!(en.synopsis, "Local English overview.");
+    let es = &meta.localized_texts[1];
+    assert_eq!(es.title, "La leyenda de Klaus");
+    assert_eq!(
+      es.synopsis,
+      "A selfish postman and a reclusive toymaker become friends."
+    );
+    assert!(meta.images.iter().any(|i| i.kind == MediaImageKind::Poster
+      && i.url == "https://image.tmdb.org/t/p/original/poster.jpg"
+      && i.locale.as_deref() == Some("en")));
+    assert!(
+      meta
+        .images
+        .iter()
+        .any(|i| i.kind == MediaImageKind::Backdrop
+          && i.url == "https://image.tmdb.org/t/p/original/backdrop.jpg"
+          && i.locale.as_deref() == Some("en"))
+    );
   }
 
   #[tokio::test]

@@ -10,7 +10,7 @@
 	"nav_language": "Language",
 	"nav_login": "Log in",
 	"footer_rights": "© 2026 - All rights reserved.",
-	"search_placeholder": "Search colors or summaries...",
+	"search_placeholder": "Search titles...",
 	"chat_general_channel_name": "General chat",
 	"chat_me_name": "Me",
 	"chat_conversation_label": "Conversation",
@@ -88,7 +88,7 @@
 	"home_category_neutral_colors": "Neutral colors",
 	"home_category_purple_pink": "Purple and pink",
 	"home_overview_title": "Title",
-	"home_browse_colors_label": "Browse colors",
+	"home_browse_colors_label": "Browse media",
 	"colors_not_found_title": "Color not found",
 	"colors_back_to_list": "Back to colors",
 	"login_error_password_mismatch": "Passwords do not match.",
@@ -142,7 +142,6 @@
 	"contacts_action_remove": "Remove friend",
 	"contacts_action_confirm_remove": "Confirm removal",
 	"contacts_removed_notice": "{name} has been removed from friends.",
-
 	"legal_last_updated": "Last updated: December 2026",
 	"legal_nav_label": "Legal navigation",
 	"legal_back_home": "Back to home",
@@ -178,7 +177,7 @@
 	"home_for_you_empty": "Watch a few titles to get suggestions here.",
 	"home_suggestions_unavailable": "Suggestions are unavailable right now.",
 	"home_trending_title": "Trending now",
-	"home_trending_empty": "No titles have been watched in the last 30 days.",
+	"home_trending_empty": "No trending titles right now.",
 	"home_trending_unavailable": "Trending is unavailable right now.",
 	"watch_room_page_title": "{title} - Watch Room",
 	"watch_room_title": "Watch Room",
@@ -211,5 +210,10 @@
 	"chat_reply_title_from": "Reply from {name}",
 	"chat_reply_sender": "{name}:",
 	"colors_view_summary": "View the summary for {title}",
-	"recommendations_untitled": "Untitled"
+	"recommendations_untitled": "Untitled",
+	"home_library_title": "Library",
+	"home_library_empty": "No media has been imported yet.",
+	"home_search_results": "Search results",
+	"home_search_empty": "No titles match your search.",
+	"movies_empty": "No media available yet."
 }
