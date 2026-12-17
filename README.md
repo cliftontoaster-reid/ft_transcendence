@@ -11,10 +11,10 @@
 
 | Member | Login | Role(s) | Key Responsibilities |
 | :--- | :--- | :--- | :--- |
-| Julien | `jfranc` | Product Owner / Developer | Product presentation & user flow, user management, frontend UI (Watch Room & chat UI, search bar, carousel), frontend tooling & code reviews |
+| Julien | `jfranc` | Product Owner / Developer | Product presentation & user flow, frontend UI (Watch Room & chat UI, search bar, carousel), frontend tooling & code reviews |
 | Aurélia | `aurgeorg` | Project Manager / Developer | Sprint coordination, subject/module compliance, QA & Playwright testing, i18n, frontend UI |
 | Léo | `lfiorell` | Technical Lead / Developer | Technical architecture, backend/real-time/database & core platform features |
-| Bastien | `bozil`| Developer | auth, Discord OAuth 2.0, profiles & friends |
+| Bastien | `bozil`| Developer | auth, Discord OAuth 2.0, user management, profiles & friends |
 
 
 ---
