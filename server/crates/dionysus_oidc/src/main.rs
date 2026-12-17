@@ -468,6 +468,35 @@ async fn handle_openid_callback(
   Ok(Redirect::to(post_login_redirect.0.clone()))
 }
 
+#[rocket::get("/auth/login?<query..>")]
+pub async fn login_default(
+  query: LoginQuery,
+  service: &State<LoginUrlService>,
+  config: &State<OidcConfig>,
+) -> Result<Redirect, Status> {
+  let requested_redirect_uri = query
+    .redirect_uri
+    .as_deref()
+    .map(Url::parse)
+    .transpose()
+    .map_err(|_| Status::BadRequest)?;
+
+  let provider = config.default.clone();
+  let request = service
+    .authorization_url(&provider, requested_redirect_uri.as_ref())
+    .await
+    .map_err(login_error_status)?;
+
+  Ok(Redirect::to(request.authorization_url.to_string()))
+}
+
+#[rocket::get("/auth/providers")]
+pub fn list_providers(config: &State<OidcConfig>) -> Json<Vec<String>> {
+  let mut providers: Vec<String> = config.provider.keys().cloned().collect();
+  providers.sort();
+  Json(providers)
+}
+
 fn login_error_status(error: LoginUrlError) -> Status {
   match error {
     LoginUrlError::UnknownProvider(_)
@@ -510,13 +539,14 @@ async fn rocket() -> Rocket<Build> {
     .unwrap_or_else(|| "http://localhost:5173/".to_string());
   let redis_url = env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379/".to_string());
   let redis = redis::Client::open(redis_url).expect("invalid REDIS_URL");
-  let service = LoginUrlService::new(config, redis);
+  let service = LoginUrlService::new(config.clone(), redis);
   let mut connection = establish_connection();
   run_migrations(&mut connection).expect("failed to run database migrations");
 
   rocket::build()
     .attach(Cors)
     .manage(service)
+    .manage(config.clone())
     .manage(PostLoginRedirect(post_login_redirect))
     .manage(AuthState {
       connection: Mutex::new(connection),
@@ -524,6 +554,8 @@ async fn rocket() -> Rocket<Build> {
     .mount(
       "/",
       routes![
+        list_providers,
+        login_default,
         generate_openid_url,
         handle_openid_callback,
         register,

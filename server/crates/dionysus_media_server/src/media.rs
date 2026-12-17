@@ -260,6 +260,48 @@ pub async fn video_file(
   Ok(MediaResponse(response))
 }
 
+/// `GET /media/{media_id}/poster` serves poster/thumbnail artwork.
+#[rocket::get("/media/<media_id>/poster")]
+pub async fn poster_file(
+  media_id: &str,
+  session_cookie: SessionCookie,
+  auth_service: &State<AuthService>,
+  config: &State<AppConfig>,
+) -> Result<MediaResponse, Status> {
+  auth_service.validate(&session_cookie.0).await?;
+  let id = Uuid::parse_str(media_id).map_err(|_| Status::BadRequest)?;
+  let path = source::resolve_poster(&config.media_root, &id)
+    .await
+    .ok_or(Status::NotFound)?;
+
+  let media_root = tokio::fs::canonicalize(&config.media_root)
+    .await
+    .map_err(|_| Status::InternalServerError)?;
+  let path = tokio::fs::canonicalize(path)
+    .await
+    .map_err(|_| Status::NotFound)?;
+  if !path.starts_with(&media_root) {
+    return Err(Status::NotFound);
+  }
+  let metadata = tokio::fs::metadata(&path)
+    .await
+    .map_err(|_| Status::NotFound)?;
+  if !metadata.is_file() {
+    return Err(Status::NotFound);
+  }
+  let file = tokio::fs::File::open(&path)
+    .await
+    .map_err(|_| Status::NotFound)?;
+  let size = metadata.len();
+  let response = Response::build()
+    .status(Status::Ok)
+    .header(media_content_type(&path))
+    .raw_header("Cache-Control", "public, max-age=3600")
+    .sized_body(Some(size as usize), file)
+    .finalize();
+  Ok(MediaResponse(response))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

@@ -3,6 +3,9 @@
 # put the client ID in oidc.toml and the secret in .env. Discord exposes
 # preferred_username through userinfo, which this auth service does not fetch,
 # so Discord users get the fallback display name "Dionysus user".
+#
+# TLS: Uses self-signed certificates generated on-the-fly by nginx-proxy.
+# Browser will show a warning; accept it or trust the cert in your OS/browser.
 
 services:
   postgres:
@@ -217,35 +220,20 @@ services:
       - "443:443"
     environment:
       DEFAULT_HOST: ${PUBLIC_HOST:-localhost}
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-      - nginx-certs:/etc/nginx/certs:ro
-      - nginx-vhost:/etc/nginx/vhost.d
-      - nginx-html:/usr/share/nginx/html
-    healthcheck:
-      test: ["CMD", "nginx", "-t"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    networks:
-      - dionysus
-
-  acme-companion:
-    image: nginxproxy/acme-companion:2.6.2
-    container_name: dionysus-acme-companion
-    restart: unless-stopped
-    environment:
-      NGINX_PROXY_CONTAINER: dionysus-nginx-proxy
-      DEFAULT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+      DOCKER_HOST: unix:///var/run/docker.sock
+      SELF_SIGNED_DOMAINS: ${PUBLIC_HOST:-localhost},localhost,127.0.0.1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - nginx-certs:/etc/nginx/certs
       - nginx-vhost:/etc/nginx/vhost.d
       - nginx-html:/usr/share/nginx/html
-      - acme-state:/etc/acme.sh
-    depends_on:
-      nginx-proxy:
-        condition: service_healthy
+      - ../scripts/generate-self-signed-cert.sh:/generate-self-signed-cert.sh:ro
+    entrypoint: ["sh", "-c", "/generate-self-signed-cert.sh && exec /app/docker-entrypoint.sh forego start -r"]
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     networks:
       - dionysus
 
@@ -267,8 +255,6 @@ services:
       VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
       VIRTUAL_PATH: /
       VIRTUAL_PORT: 3000
-      LETSENCRYPT_HOST: ${LETSENCRYPT_HOST:-}
-      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
     volumes:
       - ../svelte/uploads:/app/uploads
     depends_on:
@@ -290,7 +276,6 @@ networks:
     driver: bridge
 
 volumes:
-  acme-state:
   import-data:
   media-data:
   nginx-certs:
