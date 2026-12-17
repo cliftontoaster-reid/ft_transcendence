@@ -77,7 +77,7 @@ pub fn trending(
            COALESCE((
              SELECT t.title FROM media_translations t
              WHERE t.media_id = h.media_id
-             ORDER BY (t.locale = 'en') DESC, t.locale
+             ORDER BY (t.title <> '') DESC, (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
            count(*)::real AS score
@@ -106,7 +106,7 @@ pub fn similar_by_cooccurrence(
            COALESCE((
              SELECT t.title FROM media_translations t
              WHERE t.media_id = b.media_id
-             ORDER BY (t.locale = 'en') DESC, t.locale
+             ORDER BY (t.title <> '') DESC, (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
            count(*)::real AS score
@@ -147,7 +147,7 @@ pub fn for_profile_by_cooccurrence(
            COALESCE((
              SELECT t.title FROM media_translations t
              WHERE t.media_id = b.media_id
-             ORDER BY (t.locale = 'en') DESC, t.locale
+             ORDER BY (t.title <> '') DESC, (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
            count(*)::real AS score
@@ -182,6 +182,7 @@ pub fn similar_by_embedding(
     JOIN media_translations seed
       ON seed.media_id = $1 AND seed.locale = $2 AND seed.embedding IS NOT NULL
     WHERE t.locale = $2
+      AND t.title <> ''
       AND t.embedding IS NOT NULL
       AND t.media_id <> $1
     ORDER BY t.embedding <=> seed.embedding
@@ -207,7 +208,7 @@ pub fn friends_watched(
            COALESCE((
              SELECT t.title FROM media_translations t
              WHERE t.media_id = h.media_id
-             ORDER BY (t.locale = 'en') DESC, t.locale
+             ORDER BY (t.title <> '') DESC, (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
            count(*)::real AS score
@@ -307,6 +308,7 @@ pub fn nearest_to_embedding(
            (1 - (t.embedding <=> $1))::real AS score
     FROM media_translations t
     WHERE t.locale = $2
+      AND t.title <> ''
       AND t.embedding IS NOT NULL
       AND t.media_id NOT IN (
         SELECT media_id FROM watch_history WHERE profile_id = $3
@@ -409,7 +411,7 @@ pub fn cached_suggestions(
            COALESCE((
              SELECT t.title FROM media_translations t
              WHERE t.media_id = rec.media_id
-             ORDER BY (t.locale = 'en') DESC, t.locale
+             ORDER BY (t.title <> '') DESC, (t.locale = 'en') DESC, t.locale
              LIMIT 1
            ), '') AS title,
            rec.score AS score

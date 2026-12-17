@@ -143,20 +143,31 @@ impl MetadataFetcher {
     if parts.is_empty()
       && let Some(omdb) = &self.omdb
     {
-      match omdb.search(query).await {
-        Ok(results) => match results.into_iter().next() {
-          Some(best) => match omdb.fetch(&best.id).await {
-            Ok(metadata) => {
-              parts.push((OMDB_PRIORITY, metadata));
-              if let Some(descriptor) = self.registry.descriptor("omdb") {
-                sources.push(descriptor);
-              }
+      let mut hits = Vec::new();
+      for candidate in crate::search::query_variants(query) {
+        match omdb.search(&candidate).await {
+          Ok(results) if !results.is_empty() => {
+            hits = results;
+            break;
+          }
+          Ok(_) => continue,
+          Err(err) => {
+            warnings.push(format!("omdb: {err}"));
+            break;
+          }
+        }
+      }
+      match hits.into_iter().next() {
+        Some(best) => match omdb.fetch(&best.id).await {
+          Ok(metadata) => {
+            parts.push((OMDB_PRIORITY, metadata));
+            if let Some(descriptor) = self.registry.descriptor("omdb") {
+              sources.push(descriptor);
             }
-            Err(err) => warnings.push(format!("omdb: {err}")),
-          },
-          None => warnings.push("omdb: no search results".to_string()),
+          }
+          Err(err) => warnings.push(format!("omdb: {err}")),
         },
-        Err(err) => warnings.push(format!("omdb: {err}")),
+        None => warnings.push("omdb: no search results".to_string()),
       }
     }
 
@@ -165,13 +176,20 @@ impl MetadataFetcher {
     //    Highest-scoring search hit wins; an empty search is a legitimate
     //    miss (movies on a TV source), so it stays silent.
     for plugin_id in self.registry.ids_except(NATIVE_IDS) {
-      let hits = match self.registry.search_one(&plugin_id, query).await {
-        Ok(hits) => hits,
-        Err(err) => {
-          warnings.push(format!("{plugin_id}: {err}"));
-          continue;
+      let mut hits = Vec::new();
+      for candidate in crate::search::query_variants(query) {
+        match self.registry.search_one(&plugin_id, &candidate).await {
+          Ok(results) if !results.is_empty() => {
+            hits = results;
+            break;
+          }
+          Ok(_) => continue,
+          Err(err) => {
+            warnings.push(format!("{plugin_id}: {err}"));
+            break;
+          }
         }
-      };
+      }
       let Some(best) = hits.into_iter().next() else { continue };
       match self.registry.fetch_one(&plugin_id, &best.id).await {
         Ok(metadata) => {
@@ -312,6 +330,48 @@ mod tests {
     // The IMDb id cross-linked out of the TMDB details reached OMDb.
     assert_eq!(omdb.request_count(), 1);
     assert!(merged.external_ids.iter().any(|e| e.provider == "imdb"));
+  }
+
+  #[tokio::test]
+  async fn title_search_retries_without_year_after_an_empty_result() {
+    let tmdb = MockServer::serve_sequence(vec![
+      r#"{"results":[]}"#.to_string(),
+      r#"{"results":[{"id":603,"title":"The Matrix","release_date":"1999-03-30"}]}"#.to_string(),
+      MOVIE_DETAILS.to_string(),
+    ])
+    .await;
+    let fetcher = fetcher(Some(&tmdb), None);
+
+    let (warnings, merged, _) = fetcher
+      .fetch(&matrix_query())
+      .await
+      .expect("retry found a hit");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(tmdb.request_count(), 3);
+    assert!(tmdb.request(0).contains("year=1999"));
+    assert!(!tmdb.request(1).contains("year="));
+    assert_eq!(merged.release_year, Some(1999));
+  }
+
+  #[tokio::test]
+  async fn omdb_last_resort_retries_without_year() {
+    let omdb = MockServer::serve_sequence(vec![
+      r#"{"Search":[],"Response":"False","Error":"Movie not found!"}"#.to_string(),
+      r#"{"Search":[{"Title":"The Matrix","Year":"1999","imdbID":"tt0133093","Type":"movie"}],"Response":"True"}"#.to_string(),
+      OMDB_TITLE.to_string(),
+    ])
+    .await;
+    let fetcher = fetcher(None, Some(&omdb));
+
+    let (warnings, merged, _) = fetcher
+      .fetch(&matrix_query())
+      .await
+      .expect("retry found a hit");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(omdb.request_count(), 3);
+    assert!(omdb.request(0).contains("y=1999"));
+    assert!(!omdb.request(1).contains("&y="));
+    assert_eq!(merged.release_year, Some(1999));
   }
 
   #[tokio::test]

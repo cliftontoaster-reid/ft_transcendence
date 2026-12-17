@@ -1101,6 +1101,7 @@ name = "dionysus_media_importer"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "chrono",
  "clap",
  "diesel",
  "dionysus_db",

@@ -112,7 +112,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.film.title} - Watch Room</title>
+	<title>{data.film ? `${data.film.title} - Watch Room` : 'Watch Room'}</title>
 </svelte:head>
 
 <svelte:document onfullscreenchange={handleFullscreenChange} />
@@ -127,7 +127,11 @@
 		<section class="video-section">
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div class="player-wrapper" bind:this={playerContainer} onmousemove={handleMouseMove}>
-				<VideoPlayer videoUrl={data.film.src} poster={data.film.poster} title={data.film.title} />
+				{#if data.film}
+					<VideoPlayer videoUrl={data.film.src} poster={data.film.poster} title={data.film.title} />
+				{:else}
+					<div class="empty-watch" role="status">{m.home_library_empty()}</div>
+				{/if}
 
 				<button
 					class="fullscreen-btn"
@@ -220,9 +224,11 @@
 				{/if}
 			</div>
 
-			<div class="film-info">
-				<h2>{data.film.title}</h2>
-			</div>
+			{#if data.film}
+				<div class="film-info">
+					<h2>{data.film.title}</h2>
+				</div>
+			{/if}
 			{#if fullscreenError}
 				<p class="watch-error" role="alert">{fullscreenError}</p>
 			{/if}

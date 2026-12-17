@@ -8,6 +8,7 @@ use dotenvy::dotenv;
 use std::{env, error::Error};
 use uuid::Uuid;
 
+pub mod catalog;
 pub mod models;
 pub mod recommendations;
 pub mod schema;

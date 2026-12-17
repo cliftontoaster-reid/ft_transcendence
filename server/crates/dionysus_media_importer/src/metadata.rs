@@ -67,31 +67,50 @@ impl MetadataStep {
     }
   }
 
-  /// Fetch and store everything the providers know about this file. The
-  /// returned warnings are non-fatal; a hard error (no provider matched, DB
-  /// write failed) is the caller's to downgrade.
+  /// Fetch and store everything the providers know about this file. A miss
+  /// is not fatal: the parsed filename becomes the catalog title instead.
   pub async fn enrich(
     &self,
     conn: &mut PgConnection,
     media_id: Uuid,
     parsed: &ParsedName,
   ) -> Result<Vec<String>, String> {
+    let mut warnings = Vec::new();
+    let mut have_title = false;
+
     if !self.fetcher.enabled() {
-      return Ok(Vec::new());
+      warnings.push("metadata: providers disabled; using filename title".into());
+    } else {
+      let query = media_query(parsed);
+      match self.fetcher.fetch(&query).await {
+        Ok((mut fetch_warnings, merged, sources)) => {
+          warnings.append(&mut fetch_warnings);
+          warnings.extend(
+            write_metadata_rows(conn, media_id, &merged, &sources)
+              .map_err(|e| format!("db: {e}"))?,
+          );
+
+          if !merged.images.is_empty() {
+            let (_, errors) = self
+              .images
+              .fetch_and_store(conn, media_id, &merged.images)
+              .await;
+            warnings.extend(errors.into_iter().map(|e| format!("image: {e}")));
+          }
+          have_title = has_named_translation(conn, media_id).map_err(|e| format!("db: {e}"))?;
+        }
+        Err(err) => warnings.push(format!("metadata: {err}; using filename title")),
+      }
     }
 
-    let query = media_query(parsed);
-    let (mut warnings, merged, sources) = self.fetcher.fetch(&query).await?;
-    warnings.extend(
-      write_metadata_rows(conn, media_id, &merged, &sources).map_err(|e| format!("db: {e}"))?,
-    );
-
-    if !merged.images.is_empty() {
-      let (_, errors) = self
-        .images
-        .fetch_and_store(conn, media_id, &merged.images)
-        .await;
-      warnings.extend(errors.into_iter().map(|e| format!("image: {e}")));
+    if !have_title {
+      ensure_filename_translation(conn, media_id, parsed).map_err(|e| format!("db: {e}"))?;
+      if !warnings
+        .iter()
+        .any(|warning| warning.contains("using filename title"))
+      {
+        warnings.push("metadata: no provider title; using filename title".into());
+      }
     }
     Ok(warnings)
   }
@@ -112,6 +131,42 @@ fn media_query(parsed: &ParsedName) -> MediaQuery {
     imdb_id: parsed.imdb_id.clone(),
     tmdb_id: None,
   }
+}
+
+/// The catalog reads titles only from `media_translations`. Keep a filename
+/// row when no provider supplied one so an import is never untitled.
+pub(crate) fn ensure_filename_translation(
+  conn: &mut PgConnection,
+  media_id: Uuid,
+  parsed: &ParsedName,
+) -> QueryResult<()> {
+  let title = parsed.title.trim();
+  if title.is_empty() {
+    return Ok(());
+  }
+  diesel::insert_into(schema::media_translations::table)
+    .values(NewMediaTranslation {
+      media_id,
+      locale: "und",
+      title: clamp(title, MAX_TITLE),
+      synopsis: "",
+      summary: "",
+      embedding: None,
+    })
+    .execute(conn)?;
+  Ok(())
+}
+
+/// A synopsis-only translation is not a title: the catalog would render an
+/// empty card, so only a non-empty title counts as provider coverage.
+fn has_named_translation(conn: &mut PgConnection, media_id: Uuid) -> QueryResult<bool> {
+  schema::media_translations::table
+    .filter(schema::media_translations::media_id.eq(media_id))
+    .filter(schema::media_translations::title.ne(""))
+    .select(schema::media_translations::id)
+    .first::<Uuid>(conn)
+    .optional()
+    .map(|id| id.is_some())
 }
 
 /// `media_translations` + `media_external_ids` (+ the authoritative release
@@ -349,6 +404,106 @@ mod tests {
       ..Default::default()
     };
     assert_eq!(media_query(&parsed).kind, MediaKind::Movie);
+  }
+
+  /// Requires a migrated database (CI provides one); skipped locally when
+  /// DATABASE_URL is unset.
+  #[test]
+  fn filename_fallback_writes_an_und_translation() {
+    if std::env::var("DATABASE_URL").is_err() {
+      eprintln!("skipping filename_fallback_writes_an_und_translation: DATABASE_URL is not set");
+      return;
+    }
+    let mut conn = dionysus_db::establish_connection();
+    dionysus_db::run_migrations(&mut conn).expect("migrations must run");
+
+    let media_id = Uuid::new_v4();
+    let test_hash = format!("fallback-test-{media_id}");
+    diesel::insert_into(schema::media::table)
+      .values(NewMedia {
+        id: media_id,
+        manifest_path: "fallback-test/video-0.mkv",
+        kind: DbMediaKind::Movie,
+        source_hash: Some(&test_hash),
+        duration_ms: None,
+        release_year: Some(2019),
+        season_number: None,
+        episode_number: None,
+        original_path: Some("/imports/Klaus.2019.mkv"),
+      })
+      .execute(&mut conn)
+      .expect("insert media");
+
+    let parsed = ParsedName {
+      title: "Klaus".into(),
+      year: Some(2019),
+      ..Default::default()
+    };
+    ensure_filename_translation(&mut conn, media_id, &parsed).expect("fallback");
+    assert!(has_named_translation(&mut conn, media_id).expect("translation exists"));
+    let rows = schema::media_translations::table
+      .filter(schema::media_translations::media_id.eq(media_id))
+      .select((
+        schema::media_translations::locale,
+        schema::media_translations::title,
+      ))
+      .load::<(String, String)>(&mut conn)
+      .expect("load translations");
+    assert_eq!(rows, [("und".to_string(), "Klaus".to_string())]);
+  }
+
+  /// A provider row with only a synopsis must not suppress the filename title.
+  #[test]
+  fn synopsis_only_translation_does_not_count_as_a_title() {
+    if std::env::var("DATABASE_URL").is_err() {
+      eprintln!(
+        "skipping synopsis_only_translation_does_not_count_as_a_title: DATABASE_URL is not set"
+      );
+      return;
+    }
+    let mut conn = dionysus_db::establish_connection();
+    dionysus_db::run_migrations(&mut conn).expect("migrations must run");
+
+    let media_id = Uuid::new_v4();
+    let test_hash = format!("synopsis-only-{media_id}");
+    diesel::insert_into(schema::media::table)
+      .values(NewMedia {
+        id: media_id,
+        manifest_path: "synopsis-only/video-0.mkv",
+        kind: DbMediaKind::Movie,
+        source_hash: Some(&test_hash),
+        duration_ms: None,
+        release_year: Some(2019),
+        season_number: None,
+        episode_number: None,
+        original_path: Some("/imports/Klaus.2019.mkv"),
+      })
+      .execute(&mut conn)
+      .expect("insert media");
+    diesel::insert_into(schema::media_translations::table)
+      .values(NewMediaTranslation {
+        media_id,
+        locale: "en",
+        title: "",
+        synopsis: "A selfish postman...",
+        summary: "",
+        embedding: None,
+      })
+      .execute(&mut conn)
+      .expect("insert synopsis-only translation");
+
+    assert!(!has_named_translation(&mut conn, media_id).expect("no title yet"));
+    ensure_filename_translation(
+      &mut conn,
+      media_id,
+      &ParsedName {
+        title: "Klaus".into(),
+        year: Some(2019),
+        ..Default::default()
+      },
+    )
+    .expect("fallback");
+    assert!(has_named_translation(&mut conn, media_id).expect("title now exists"));
   }
 
   /// Requires a migrated database (CI provides one); skipped locally when

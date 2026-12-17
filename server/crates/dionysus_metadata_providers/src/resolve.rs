@@ -9,7 +9,7 @@
 
 use tracing::warn;
 
-use dionysus_metadata::MetadataProvider;
+use dionysus_metadata::{MetadataProvider, ProviderError};
 use dionysus_metadata_model::{MediaKind, MediaQuery};
 
 use crate::TmdbProvider;
@@ -46,11 +46,7 @@ pub async fn resolve_ids(query: &MediaQuery, tmdb: Option<&TmdbProvider>) -> Res
       .expect("checked above")
       .find_by_imdb(imdb, query.kind)
       .await,
-    None => tmdb
-      .expect("checked above")
-      .search(query)
-      .await
-      .map(|results| results.into_iter().next().map(|r| r.id)),
+    None => best_tmdb_hit(tmdb.expect("checked above"), query).await,
   };
   match outcome {
     Ok(id) => resolved.tmdb_id = id,
@@ -60,6 +56,20 @@ pub async fn resolve_ids(query: &MediaQuery, tmdb: Option<&TmdbProvider>) -> Res
     }
   }
   resolved
+}
+
+/// Try the parsed query, then looser variants, before reporting a miss.
+async fn best_tmdb_hit(
+  tmdb: &TmdbProvider,
+  query: &MediaQuery,
+) -> Result<Option<String>, ProviderError> {
+  for candidate in crate::search::query_variants(query) {
+    let hits = tmdb.search(&candidate).await?;
+    if let Some(best) = hits.into_iter().next() {
+      return Ok(Some(best.id));
+    }
+  }
+  Ok(None)
 }
 
 /// A bare TMDB id is ambiguous between movie and tv; tag it with the
@@ -119,6 +129,24 @@ mod tests {
     let resolved = resolve_ids(&no_imdb, Some(&tmdb)).await;
     assert_eq!(resolved.tmdb_id.as_deref(), Some("movie:603"));
     assert!(server.request(0).contains("/search/movie"));
+  }
+
+  #[tokio::test]
+  async fn an_empty_search_retries_without_the_year() {
+    let server = MockServer::serve_sequence(vec![
+      r#"{"results":[]}"#.to_string(),
+      r#"{"results":[{"id":603,"title":"The Matrix","release_date":"1999-03-30"}]}"#.to_string(),
+    ])
+    .await;
+    let tmdb = TmdbProvider::new("k").with_base_url(server.base_url());
+    let no_imdb = MediaQuery { imdb_id: None, ..query() };
+
+    let resolved = resolve_ids(&no_imdb, Some(&tmdb)).await;
+    assert_eq!(resolved.tmdb_id.as_deref(), Some("movie:603"));
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    assert_eq!(server.request_count(), 2);
+    assert!(server.request(0).contains("year=1999"));
+    assert!(!server.request(1).contains("year="));
   }
 
   #[tokio::test]

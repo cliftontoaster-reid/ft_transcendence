@@ -1,12 +1,9 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import type { Pathname } from '$app/types';
-	import { films } from '$lib/film';
-	import { localizeHref } from '$lib/paraglide/runtime.js';
+	import MediaCardComponent from '$lib/components/MediaCard.svelte';
 	import * as m from '$lib/paraglide/messages.js';
+	import type { PageData } from './$types';
 
-	const watchHref = (slug: string) =>
-		`${resolve(localizeHref('/watch_room') as Pathname)}?film=${encodeURIComponent(slug)}`;
+	let { data }: { data: PageData } = $props();
 </script>
 
 <svelte:head>
@@ -15,22 +12,24 @@
 
 <section class="movies-page" aria-labelledby="movies-title">
 	<h1 id="movies-title">{m.movies_title()}</h1>
-	<ul class="movie-list">
-		{#each films as film (film.slug)}
-			<li class="movie-card">
-				<img src={film.poster} alt="" loading="lazy" />
-				<div class="movie-details">
-					<h2>{film.title}</h2>
-					<a class="watch-link" href={watchHref(film.slug)}>{m.movies_watch()}</a>
-				</div>
-			</li>
-		{/each}
-	</ul>
+	{#if data.error}
+		<p class="feedback">{m.home_trending_unavailable()}</p>
+	{:else if data.items.length === 0}
+		<p class="feedback">{m.movies_empty()}</p>
+	{:else}
+		<ul class="movie-list">
+			{#each data.items as item (item.id)}
+				<li class="movie-card">
+					<MediaCardComponent {item} />
+				</li>
+			{/each}
+		</ul>
+	{/if}
 </section>
 
 <style>
 	.movies-page {
-		max-width: 1100px;
+		max-width: 1200px;
 		margin: 0 auto;
 		padding: 2rem 0;
 		color: #fff;
@@ -41,9 +40,13 @@
 		color: #ffad5c;
 	}
 
+	.feedback {
+		color: #fff;
+	}
+
 	.movie-list {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(clamp(10rem, 16vw, 13rem), 1fr));
 		gap: 1.25rem;
 		margin: 0;
 		padding: 0;
@@ -51,44 +54,6 @@
 	}
 
 	.movie-card {
-		overflow: hidden;
-		border: 1px solid rgb(255 173 92 / 30%);
-		border-radius: 12px;
-		background: #18181b;
-	}
-
-	.movie-card img {
-		display: block;
-		width: 100%;
-		aspect-ratio: 16 / 9;
-		object-fit: cover;
-	}
-
-	.movie-details {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 1rem;
-	}
-
-	h2 {
-		margin: 0;
-		font-size: 1rem;
-	}
-
-	.watch-link {
-		flex: 0 0 auto;
-		padding: 0.55rem 0.8rem;
-		border-radius: 7px;
-		background: #ff8a1d;
-		color: #170e08;
-		font-weight: 700;
-		text-decoration: none;
-	}
-
-	.watch-link:hover,
-	.watch-link:focus-visible {
-		background: #ffad5c;
+		min-width: 0;
 	}
 </style>

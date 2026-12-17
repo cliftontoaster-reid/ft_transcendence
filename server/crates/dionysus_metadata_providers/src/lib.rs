@@ -15,6 +15,7 @@
 mod fetch;
 mod omdb;
 mod resolve;
+mod search;
 mod tmdb;
 
 #[cfg(test)]
