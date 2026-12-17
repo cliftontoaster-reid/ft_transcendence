@@ -50,12 +50,8 @@
 		</p>
 
 		<div class="social-login">
-			<a class="social-button" href={providerLoginUrl('google')} data-sveltekit-reload>
-				<span class="google-icon" aria-hidden="true">G</span>
-				{m.login_continue_google()}
-			</a>
 			<a class="social-button" href={providerLoginUrl('discord')} data-sveltekit-reload>
-				<span class="discord-icon" aria-hidden="true">◈</span>
+				<img class="discord-icon" src="/images/discord-logo-blurple.svg" alt="" aria-hidden="true" />
 				{m.login_continue_discord()}
 			</a>
 		</div>
@@ -208,12 +204,9 @@
 		background: #281d19;
 	}
 
-	.google-icon,
 	.discord-icon {
 		width: 1.25rem;
-		color: #ffad5c;
-		font-weight: 800;
-		text-align: center;
+		height: 1.25rem;
 	}
 
 	.separator {
