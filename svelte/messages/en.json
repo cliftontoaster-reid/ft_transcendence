@@ -157,7 +157,7 @@
 	"legal_privacy_s3_title": "3. Security and Retention",
 	"legal_privacy_s3_body": "All communications are encrypted over HTTPS/WSS and passwords are hashed before storage. Your data is retained for as long as your account remains active.",
 	"legal_privacy_s4_title": "4. Your Rights",
-	"legal_privacy_s4_body": "You may update your profile details, remove contacts, delete video content you uploaded, or request permanent deletion of your account at any time.",
+	"legal_privacy_s4_body": "You may update your profile details or remove contacts.",
 	"legal_terms_title": "Terms of Service",
 	"legal_terms_s1_title": "1. Purpose of the Platform",
 	"legal_terms_s1_body": "This web application enables registered users to host synchronized watch rooms, chat in real time, and manage a shared video library.",
