@@ -5,6 +5,7 @@
 	import type { PageData } from './$types';
 	import Chat from '$lib/components/chat/Chat.svelte';
 	import VideoPlayer from '$lib/components/videoPlayer/videoPlayer.svelte';
+	import { chatStore } from '$lib/chat/store.svelte';
 	import '$lib/components/chat/css/watch-room.scss';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -128,7 +129,16 @@
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div class="player-wrapper" bind:this={playerContainer} onmousemove={handleMouseMove}>
 				{#if data.film}
-					<VideoPlayer videoUrl={data.film.src} poster={data.film.poster} title={data.film.title} />
+					<VideoPlayer
+						videoUrl={data.film.src}
+						poster={data.film.poster}
+						title={data.film.title}
+						playbackState={groupChannelId ? chatStore.playbackStates[groupChannelId] : undefined}
+						onPlaybackChange={(positionSeconds, isPlaying) => {
+							if (groupChannelId)
+								chatStore.updatePlayback(groupChannelId, positionSeconds, isPlaying);
+						}}
+					/>
 				{:else}
 					<div class="empty-watch" role="status">{m.home_library_empty()}</div>
 				{/if}

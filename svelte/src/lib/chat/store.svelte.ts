@@ -1,4 +1,5 @@
 import { ChatClient, type ChatEvent } from './client';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type {
 	Message,
 	ChannelSnapshot,
@@ -6,6 +7,7 @@ import type {
 	UserLeft,
 	MessageEdited
 } from '$lib/proto/dionysus/chat/v1/message_pb';
+import type { PlaybackState } from '$lib/proto/dionysus/playback/v1/playback_pb';
 import type { UserID } from '$lib/proto/dionysus/user/v1/user_pb';
 import { isUuid, uuidToBytes } from '$lib/uuid';
 
@@ -30,6 +32,18 @@ export interface ChatChannel {
 export interface KnownUser {
 	id: string;
 	name: string;
+}
+
+export interface WatchPlaybackState {
+	positionSeconds: number;
+	isPlaying: boolean;
+	updatedAtUnixMs: bigint;
+	revision: bigint;
+}
+
+interface PendingPlaybackUpdate {
+	positionSeconds: number;
+	isPlaying: boolean;
 }
 
 function uuidToString(bytes: Uint8Array): string {
@@ -70,7 +84,10 @@ export class ChatStore {
 	unsubscribe: (() => void) | null = null;
 	unreadDirectMessages = $state<Record<string, boolean>>({});
 	onlineUsers = $state<Record<string, boolean>>({});
+	playbackStates = $state<Record<string, WatchPlaybackState>>({});
 	private subscribedFriendDMs = new Map<string, string>();
+	private subscribedWatchChannels = new SvelteSet<string>();
+	private pendingPlaybackUpdates = new SvelteMap<string, PendingPlaybackUpdate>();
 	private activeConsumers = 0;
 	private connectPromise: Promise<void> | null = null;
 
@@ -142,10 +159,18 @@ export class ChatStore {
 				if (
 					this.currentChannelId &&
 					this.currentChannelId !== 'global' &&
-					!this.subscribedFriendDMs.has(this.currentChannelId)
+					!this.subscribedFriendDMs.has(this.currentChannelId) &&
+					!this.currentChannelId.startsWith('watch:')
 				) {
 					this.client.joinChannel(new TextEncoder().encode(this.currentChannelId));
 				}
+				if (this.currentChannelId?.startsWith('watch:')) {
+					this.subscribedWatchChannels.add(this.currentChannelId);
+				}
+				for (const channelId of this.subscribedWatchChannels) {
+					this.client.joinChannel(new TextEncoder().encode(channelId));
+				}
+				this.flushPendingPlaybackUpdates();
 				this.syncFriendDMSubscriptions(false);
 				this.joinFriendDMChannels();
 				break;
@@ -162,6 +187,10 @@ export class ChatStore {
 
 			case 'snapshot':
 				this.handleSnapshot(event.snapshot);
+				break;
+
+			case 'playback-state':
+				this.handlePlaybackState(event.playbackState);
 				break;
 
 			case 'message':
@@ -323,6 +352,28 @@ export class ChatStore {
 		}
 	}
 
+	private handlePlaybackState(playbackState: PlaybackState) {
+		const roomIdBytes = playbackState.roomId?.value?.value;
+		if (
+			!roomIdBytes ||
+			!Number.isFinite(playbackState.positionSeconds) ||
+			playbackState.positionSeconds < 0
+		) {
+			return;
+		}
+		const channelId = new TextDecoder().decode(roomIdBytes);
+		if (!channelId.startsWith('watch:')) return;
+
+		const current = this.playbackStates[channelId];
+		if (current && current.revision >= playbackState.revision) return;
+		this.playbackStates[channelId] = {
+			positionSeconds: playbackState.positionSeconds,
+			isPlaying: playbackState.isPlaying,
+			updatedAtUnixMs: playbackState.updatedAtUnixMs,
+			revision: playbackState.revision
+		};
+	}
+
 	private friendIdForDMChannel(channelId: string): string | null {
 		if (!channelId.startsWith('dm:') || !this.currentUserId) return null;
 		const participants = channelId.slice(3).split(':');
@@ -448,7 +499,9 @@ export class ChatStore {
 			.slice(3)
 			.split(':')
 			.find((userId) => userId !== this.currentUserId);
-		return otherUserId ? (this.knownUsers[otherUserId]?.name ?? 'Direct message') : 'Direct message';
+		return otherUserId
+			? (this.knownUsers[otherUserId]?.name ?? 'Direct message')
+			: 'Direct message';
 	}
 
 	// Expose currentUserId for components that need it
@@ -530,6 +583,38 @@ export class ChatStore {
 		const encoded = new TextEncoder().encode(channelId);
 		this.client.joinChannel(encoded);
 		this.currentChannelId = channelId;
+		if (channelId.startsWith('watch:')) {
+			this.subscribedWatchChannels.add(channelId);
+			this.flushPendingPlaybackUpdate(channelId);
+		}
+	}
+
+	updatePlayback(channelId: string, positionSeconds: number, isPlaying: boolean) {
+		if (!channelId.startsWith('watch:')) return;
+		const update = { positionSeconds, isPlaying };
+		if (!this.client.isConnected || !this.subscribedWatchChannels.has(channelId)) {
+			this.pendingPlaybackUpdates.set(channelId, update);
+			return;
+		}
+		this.client.sendPlaybackUpdate(new TextEncoder().encode(channelId), positionSeconds, isPlaying);
+	}
+
+	private flushPendingPlaybackUpdate(channelId: string) {
+		if (!this.client.isConnected || !this.subscribedWatchChannels.has(channelId)) return;
+		const update = this.pendingPlaybackUpdates.get(channelId);
+		if (!update) return;
+		this.client.sendPlaybackUpdate(
+			new TextEncoder().encode(channelId),
+			update.positionSeconds,
+			update.isPlaying
+		);
+		this.pendingPlaybackUpdates.delete(channelId);
+	}
+
+	private flushPendingPlaybackUpdates() {
+		for (const channelId of this.subscribedWatchChannels) {
+			this.flushPendingPlaybackUpdate(channelId);
+		}
 	}
 
 	switchToGlobalChat() {
@@ -553,6 +638,8 @@ export class ChatStore {
 		}
 		this.client.disconnect();
 		this.isConnected = false;
+		this.subscribedWatchChannels.clear();
+		this.pendingPlaybackUpdates.clear();
 	}
 }
 

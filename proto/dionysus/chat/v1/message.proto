@@ -3,6 +3,7 @@ syntax = "proto3";
 package dionysus.chat.v1;
 
 import "dionysus/common/v1/asset.proto";
+import "dionysus/playback/v1/playback.proto";
 import "dionysus/room/v1/room.proto";
 import "dionysus/user/v1/user.proto";
 import "google/type/datetime.proto";
@@ -72,6 +73,7 @@ message ClientFrame {
     EditMessage edit = 5;
     Ping ping = 6;
     DeleteMessage delete = 7;
+    dionysus.playback.v1.PlaybackUpdate playback_update = 8;
   }
 }
 
@@ -85,6 +87,7 @@ message ServerFrame {
     Pong pong = 6;
     Error error = 7;
     MessageDeleted deleted = 8;
+    dionysus.playback.v1.PlaybackState playback_state = 9;
   }
 }
 
