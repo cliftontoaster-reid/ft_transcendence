@@ -1,10 +1,10 @@
-# Copy .env.example to .env before starting.
-# Discord: register http://localhost/auth/callback as the redirect URI,
+# Copy .env.example to .env before starting (or: make env).
+# Discord: register https://localhost:4443/auth/callback as the redirect URI,
 # put the client ID in oidc.toml and the secret in .env. Discord exposes
 # preferred_username through userinfo, which this auth service does not fetch,
 # so Discord users get the fallback display name "Dionysus user".
 #
-# TLS: Uses self-signed certificates generated on-the-fly by nginx-proxy.
+# TLS: self-signed cert generated on the host with `make certs` (example/certs).
 # Browser will show a warning; accept it or trust the cert in your OS/browser.
 
 services:
@@ -80,14 +80,11 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-username}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-diesel_demo}
       REDIS_URL: redis://redis:6379/0
-      PUBLIC_APP_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}/
+      PUBLIC_APP_URL: ${PUBLIC_SCHEME:-https}://${PUBLIC_HOST:-localhost}:${HTTPS_PORT:-4443}/
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8000
       OIDC_CONFIG: /etc/dionysus/oidc.toml
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /auth
-      VIRTUAL_PORT: 8000
     volumes:
       - ./oidc.toml:/etc/dionysus/oidc.toml:ro
     depends_on:
@@ -119,11 +116,7 @@ services:
     restart: unless-stopped
     environment:
       AUTH_SERVICE_URL: http://oidc:8000
-      CHAT_ALLOWED_ORIGINS: ${CHAT_ALLOWED_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:5173}
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /chat
-      VIRTUAL_PORT: 9001
-      WEBSOCKET: "1"
+      CHAT_ALLOWED_ORIGINS: ${CHAT_ALLOWED_ORIGINS:-https://localhost:4443,https://localhost:3000,https://localhost:5173}
     depends_on:
       oidc:
         condition: service_started
@@ -198,9 +191,6 @@ services:
       AUTH_SERVICE_URL: http://oidc:8000
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8001
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /media
-      VIRTUAL_PORT: 8001
     volumes:
       - media-data:/media
     depends_on:
@@ -211,26 +201,32 @@ services:
     networks:
       - dionysus
 
-  nginx-proxy:
-    image: nginxproxy/nginx-proxy:1.9-alpine
-    container_name: dionysus-nginx-proxy
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: dionysus-nginx
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_PORT:-8080}:${HTTP_PORT:-8080}"
+      - "${HTTPS_PORT:-4443}:${HTTPS_PORT:-4443}"
     environment:
-      DEFAULT_HOST: ${PUBLIC_HOST:-localhost}
-      DOCKER_HOST: unix:///var/run/docker.sock
-      SELF_SIGNED_DOMAINS: ${PUBLIC_HOST:-localhost},localhost,127.0.0.1
+      HTTP_PORT: ${HTTP_PORT:-8080}
+      HTTPS_PORT: ${HTTPS_PORT:-4443}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - nginx-certs:/etc/nginx/certs
-      - nginx-vhost:/etc/nginx/vhost.d
-      - nginx-html:/usr/share/nginx/html
-      - ../scripts/generate-self-signed-cert.sh:/generate-self-signed-cert.sh:ro
-    entrypoint: ["sh", "-c", "/generate-self-signed-cert.sh && exec /app/docker-entrypoint.sh forego start -r"]
+      - ./nginx/default.conf.template:/etc/nginx/default.conf.template:ro
+      - ./certs:/etc/nginx/certs:ro
+    command:
+      - /bin/sh
+      - -c
+      - |
+        envsubst '$${HTTP_PORT} $${HTTPS_PORT}' < /etc/nginx/default.conf.template > /etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+    depends_on:
+      - web
+      - oidc
+      - media-server
+      - chat
     healthcheck:
-      test: ["CMD", "nginx", "-t"]
+      test: ["CMD-SHELL", "nginx -t"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -243,18 +239,15 @@ services:
       dockerfile: svelte.Dockerfile
     restart: unless-stopped
     environment:
-      ORIGIN: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}
-      PUBLIC_AUTH_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}
+      ORIGIN: ${PUBLIC_SCHEME:-https}://${PUBLIC_HOST:-localhost}:${HTTPS_PORT:-4443}
+      PUBLIC_AUTH_URL: ${PUBLIC_SCHEME:-https}://${PUBLIC_HOST:-localhost}:${HTTPS_PORT:-4443}
       PUBLIC_API_URL: http://oidc:8000
-      PUBLIC_AUTH_CALLBACK_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}/auth/callback
-      PUBLIC_CHAT_URL: ${CHAT_SCHEME:-ws}://${PUBLIC_HOST:-localhost}/chat
+      PUBLIC_AUTH_CALLBACK_URL: ${PUBLIC_SCHEME:-https}://${PUBLIC_HOST:-localhost}:${HTTPS_PORT:-4443}/auth/callback
+      PUBLIC_CHAT_URL: ${CHAT_SCHEME:-wss}://${PUBLIC_HOST:-localhost}:${HTTPS_PORT:-4443}/chat
       USER_SERVICE_URL: http://user:50052
       AVATAR_UPLOAD_DIR: /app/uploads
       BODY_SIZE_LIMIT: 12M
       RECOMMENDATION_SERVICE_URL: http://recommendation:50053
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /
-      VIRTUAL_PORT: 3000
     volumes:
       - ../svelte/uploads:/app/uploads
     depends_on:
@@ -278,7 +271,4 @@ networks:
 volumes:
   import-data:
   media-data:
-  nginx-certs:
-  nginx-html:
-  nginx-vhost:
   ollama-data:

@@ -15,6 +15,28 @@ permissions:
   contents: read
 
 jobs:
+  proto:
+    name: proto (buf)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Buf
+        uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ github.token }}
+
+      - name: Buf lint
+        run: buf lint
+
+      - name: Buf generate (smoke)
+        run: |
+          buf generate
+          test -d svelte/src/lib/proto
+
   test-svelte-unit:
     name: svelte unit (vitest)
     runs-on: ubuntu-latest
@@ -23,7 +45,9 @@ jobs:
       run:
         working-directory: svelte
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -44,12 +68,19 @@ jobs:
   test-svelte-e2e:
     name: svelte e2e (playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: svelte
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Buf
+        uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ github.token }}
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -59,18 +90,17 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chrome firefox webkit
+        run: bunx playwright install --with-deps chrome chromium firefox webkit
 
       - name: Build and run Playwright tests
-        run: bun run test:e2e
-        # svelte/package.json:test:e2e -> playwright install && playwright test
-        # now runs via bun: bunx playwright install chrome firefox webkit + bunx playwright test
+        run: bunx playwright test
         # playwright.config.ts: webServer runs `bun run build && bun run preview` on port 4173
         # and testMatch is **/*.e2e.{ts,js}
+        # `bun run build` runs `buf generate` from the repo root (see package.json generate:proto).
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: |
@@ -81,7 +111,7 @@ jobs:
   test-rust:
     name: rust (cargo test)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -97,7 +127,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:8-alpine
         ports:
           - 6379:6379
         options: >-
@@ -112,7 +142,7 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
@@ -150,3 +180,51 @@ jobs:
           --target wasm32-wasip2 --release
 
       # Optional: keep cargo test running even if svelte fails -> no `needs` dependency
+
+  stack-boot:
+    name: stack boot (docker compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          docker system prune -af || true
+
+      - name: Prepare env and TLS certs (Makefile)
+        run: |
+          make env
+          make certs
+
+      - name: Build stack images
+        env:
+          DOCKER_BUILDKIT: "1"
+          COMPOSE_DOCKER_CLI_BUILD: "1"
+        run: make build
+
+      - name: Boot entire stack
+        # Uses the same compose file/env as `make up` (Makefile: DC = docker compose --env-file $(ENV_FILE) -f $(COMPOSE_FILE)).
+        # `--wait` ensures healthchecked services are ready (full stack includes ollama + model pull).
+        run: docker compose --env-file example/.env -f example/compose.yml up -d --wait --wait-timeout 900
+
+      - name: Show service status
+        if: always()
+        run: docker compose --env-file example/.env -f example/compose.yml ps
+
+      - name: Smoke check HTTPS entrypoint
+        run: |
+          curl -kfsS --retry 10 --retry-delay 3 --retry-all-errors https://localhost:4443/ -o /tmp/index.html
+          grep -qi "<!doctype html" /tmp/index.html
+
+      - name: Dump logs on failure
+        if: failure()
+        run: |
+          docker compose --env-file example/.env -f example/compose.yml logs --no-color --tail=200
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose --env-file example/.env -f example/compose.yml down -v --remove-orphans

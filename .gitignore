@@ -1,5 +1,5 @@
 .env
-*.lock
 .dslp/state*
 
 example/data/
+example/certs/
