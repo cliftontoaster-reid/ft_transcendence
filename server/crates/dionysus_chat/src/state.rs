@@ -1,4 +1,4 @@
-use dionysus_proto::dionysus::chat::v1::{Message, ServerFrame};
+use dionysus_proto::dionysus::chat::v1::{Message, PlaybackState, ServerFrame};
 use dionysus_proto::dionysus::common::v1::Uuid;
 use dionysus_proto::dionysus::room::v1::Room;
 use dionysus_proto::dionysus::user::v1::User;
@@ -27,6 +27,7 @@ pub struct Channel {
   pub members: HashSet<Vec<u8>>,
   pub subscribers: HashMap<ConnId, mpsc::Sender<ServerFrame>>,
   pub history: VecDeque<Message>,
+  pub playback_state: Option<PlaybackState>,
 }
 
 pub struct Connection {
@@ -138,6 +139,7 @@ impl AppState {
         members: HashSet::new(),
         subscribers: HashMap::new(),
         history: VecDeque::new(),
+        playback_state: None,
       });
 
     channel.members.insert(user_id.clone());
@@ -160,6 +162,20 @@ impl AppState {
       room: Some(channel.room.clone()),
       recent_messages: channel.history.iter().cloned().collect(),
     };
+    let playback_state = channel
+      .playback_state
+      .clone()
+      .unwrap_or_else(|| PlaybackState {
+        room_id: Some(dionysus_proto::dionysus::room::v1::RoomId {
+          value: Some(Uuid {
+            value: channel_id.clone().into(),
+          }),
+        }),
+        position_seconds: 0.0,
+        is_playing: false,
+        updated_at_unix_ms: current_timestamp_unix_ms(),
+        revision: 0,
+      });
 
     if let Some(conn) = state.connections.get_mut(&conn_id) {
       conn.channels.insert(channel_id.clone());
@@ -169,7 +185,39 @@ impl AppState {
     Ok(JoinResult {
       snapshot,
       user: joined_user,
+      playback_state,
     })
+  }
+
+  pub async fn update_playback(
+    &self,
+    conn_id: ConnId,
+    room_id: Vec<u8>,
+    position_seconds: f64,
+    is_playing: bool,
+  ) -> Result<PlaybackState, String> {
+    let mut state = self.inner.write().await;
+    let channel = state.channels.get_mut(&room_id).ok_or("unknown channel")?;
+    if !channel.subscribers.contains_key(&conn_id) {
+      return Err("not in channel".to_string());
+    }
+
+    let revision = channel.playback_state.as_ref().map_or(1, |playback_state| {
+      playback_state.revision.saturating_add(1)
+    });
+    let playback_state = PlaybackState {
+      room_id: Some(dionysus_proto::dionysus::room::v1::RoomId {
+        value: Some(Uuid {
+          value: room_id.into(),
+        }),
+      }),
+      position_seconds,
+      is_playing,
+      updated_at_unix_ms: current_timestamp_unix_ms(),
+      revision,
+    };
+    channel.playback_state = Some(playback_state.clone());
+    Ok(playback_state)
   }
 
   pub async fn leave(&self, conn_id: ConnId, channel_id: &[u8]) -> Result<Option<Vec<u8>>, String> {
@@ -280,7 +328,13 @@ impl AppState {
         let now = current_timestamp();
         m.updated_at = Some(now);
         // Return the message and the channel_id for broadcasting
-        let channel_id = channel.room.id.as_ref().and_then(|i| i.value.as_ref()).map(|u| u.value.clone()).unwrap_or_default();
+        let channel_id = channel
+          .room
+          .id
+          .as_ref()
+          .and_then(|i| i.value.as_ref())
+          .map(|u| u.value.clone())
+          .unwrap_or_default();
         return Ok((m.clone(), channel_id));
       }
     }
@@ -366,19 +420,30 @@ fn remove_participant(room: &mut Room, user_id: &[u8]) {
 pub struct JoinResult {
   pub snapshot: dionysus_proto::dionysus::chat::v1::ChannelSnapshot,
   pub user: Option<User>,
+  pub playback_state: PlaybackState,
+}
+
+fn current_timestamp_unix_ms() -> i64 {
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .unwrap_or_default()
+    .as_millis()
+    .min(i64::MAX as u128) as i64
 }
 
 fn current_timestamp() -> DateTime {
-  let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+  let now = SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .unwrap_or_default();
   let secs = now.as_secs() as i64;
   let nanos = now.subsec_nanos();
-  
+
   // Simple conversion from unix timestamp to date components
   // Using a basic algorithm (not handling leap seconds perfectly, but good enough)
   let days = secs / 86400;
   let mut year = 1970;
   let mut remaining_days = days;
-  
+
   // Approximate year calculation
   while remaining_days >= 365 {
     let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
@@ -397,7 +462,7 @@ fn current_timestamp() -> DateTime {
   let mut month = 1;
   let mut day = 1;
   let mut rem = remaining_days;
-  
+
   for (i, &md) in month_days.iter().enumerate() {
     let dim = if i == 1 && is_leap { 29 } else { md };
     if rem >= dim {
@@ -413,7 +478,7 @@ fn current_timestamp() -> DateTime {
   let hours = (seconds_of_day / 3600) as i32;
   let minutes = ((seconds_of_day % 3600) / 60) as i32;
   let seconds = (seconds_of_day % 60) as i32;
-  
+
   DateTime {
     year,
     month,
@@ -478,5 +543,98 @@ mod tests {
     let inner = state.inner.read().await;
     let channel = inner.channels.get(b"global".as_slice()).unwrap();
     assert!(channel.room.participant.is_empty());
+  }
+
+  #[tokio::test]
+  async fn watch_playback_state_is_shared_and_included_for_new_members() {
+    let state = AppState::new(10);
+    let room_id = b"watch:room-id".to_vec();
+    let first_user = vec![1; 16];
+    let (first_sender, _first_receiver) = mpsc::channel(8);
+    let first_conn = state.register_connection(first_sender).await;
+    state
+      .identify(
+        first_conn,
+        first_user.clone(),
+        Some(User {
+          id: Some(UserId {
+            value: Some(Uuid {
+              value: first_user.into(),
+            }),
+          }),
+          username: String::new(),
+          display_name: String::new(),
+          bio: String::new(),
+          avatar_url: String::new(),
+          age: None,
+          banner_url: String::new(),
+        }),
+      )
+      .await;
+
+    let initial = state
+      .join(first_conn, room_id.clone(), "watch room".to_string())
+      .await
+      .unwrap()
+      .playback_state;
+    assert_eq!(initial.position_seconds, 0.0);
+    assert!(!initial.is_playing);
+    assert_eq!(initial.revision, 0);
+
+    let updated = state
+      .update_playback(first_conn, room_id.clone(), 42.5, true)
+      .await
+      .unwrap();
+    assert_eq!(updated.position_seconds, 42.5);
+    assert!(updated.is_playing);
+    assert_eq!(updated.revision, 1);
+
+    let paused = state
+      .update_playback(first_conn, room_id.clone(), 45.0, false)
+      .await
+      .unwrap();
+    assert_eq!(paused.position_seconds, 45.0);
+    assert!(!paused.is_playing);
+    assert_eq!(paused.revision, 2);
+
+    let second_user = vec![2; 16];
+    let (second_sender, _second_receiver) = mpsc::channel(8);
+    let second_conn = state.register_connection(second_sender).await;
+    state
+      .identify(
+        second_conn,
+        second_user.clone(),
+        Some(User {
+          id: Some(UserId {
+            value: Some(Uuid {
+              value: second_user.into(),
+            }),
+          }),
+          username: String::new(),
+          display_name: String::new(),
+          bio: String::new(),
+          avatar_url: String::new(),
+          age: None,
+          banner_url: String::new(),
+        }),
+      )
+      .await;
+    let joining_state = state
+      .join(second_conn, room_id.clone(), "watch room".to_string())
+      .await
+      .unwrap()
+      .playback_state;
+    assert_eq!(joining_state.position_seconds, 45.0);
+    assert!(!joining_state.is_playing);
+    assert_eq!(joining_state.revision, 2);
+
+    let (outsider_sender, _outsider_receiver) = mpsc::channel(8);
+    let outsider_conn = state.register_connection(outsider_sender).await;
+    assert!(
+      state
+        .update_playback(outsider_conn, room_id, 0.0, false)
+        .await
+        .is_err()
+    );
   }
 }
