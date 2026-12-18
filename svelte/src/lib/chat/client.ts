@@ -13,8 +13,7 @@ import type {
 	UserLeft,
 	LeaveChannel,
 	ChannelSnapshot,
-	Error,
-	Pong
+	Error
 } from '$lib/proto/dionysus/chat/v1/message_pb';
 import {
 	ClientFrameSchema,
@@ -28,11 +27,10 @@ import {
 	PingSchema,
 	MessageIDSchema
 } from '$lib/proto/dionysus/chat/v1/message_pb';
-import type { UserID } from '$lib/proto/dionysus/user/v1/user_pb';
+import type { PlaybackState, PlaybackUpdate } from '$lib/proto/dionysus/playback/v1/playback_pb';
+import { PlaybackUpdateSchema } from '$lib/proto/dionysus/playback/v1/playback_pb';
 import { UserIDSchema } from '$lib/proto/dionysus/user/v1/user_pb';
-import type { RoomID } from '$lib/proto/dionysus/room/v1/room_pb';
 import { RoomIDSchema } from '$lib/proto/dionysus/room/v1/room_pb';
-import type { UUID } from '$lib/proto/dionysus/common/v1/asset_pb';
 import { UUIDSchema } from '$lib/proto/dionysus/common/v1/asset_pb';
 import { create, toBinary, fromBinary } from '@bufbuild/protobuf';
 import { env } from '$env/dynamic/public';
@@ -46,6 +44,7 @@ export type ChatEvent =
 	| { type: 'joined'; joined: UserJoined }
 	| { type: 'left'; left: UserLeft }
 	| { type: 'snapshot'; snapshot: ChannelSnapshot }
+	| { type: 'playback-state'; playbackState: PlaybackState }
 	| { type: 'pong' };
 
 type EventHandler = (event: ChatEvent) => void;
@@ -182,12 +181,24 @@ export class ChatClient {
 			message: text,
 			repliesTo: repliesTo
 				? create(MessageIDSchema, {
-					value: create(UUIDSchema, { value: repliesTo })
-				})
+						value: create(UUIDSchema, { value: repliesTo })
+					})
 				: undefined
 		});
 		const frame: ClientFrame = create(ClientFrameSchema, {
 			payload: { case: 'send', value: send }
+		});
+		this.sendFrame(frame);
+	}
+
+	sendPlaybackUpdate(channelId: Uint8Array, positionSeconds: number, isPlaying: boolean) {
+		const update: PlaybackUpdate = create(PlaybackUpdateSchema, {
+			roomId: create(RoomIDSchema, { value: create(UUIDSchema, { value: channelId }) }),
+			positionSeconds,
+			isPlaying
+		});
+		const frame: ClientFrame = create(ClientFrameSchema, {
+			payload: { case: 'playbackUpdate', value: update }
 		});
 		this.sendFrame(frame);
 	}
@@ -252,6 +263,9 @@ export class ChatClient {
 				break;
 			case 'snapshot':
 				this.emit({ type: 'snapshot', snapshot: frame.payload.value });
+				break;
+			case 'playbackState':
+				this.emit({ type: 'playback-state', playbackState: frame.payload.value });
 				break;
 			case 'pong':
 				this.emit({ type: 'pong' });

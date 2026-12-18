@@ -2,13 +2,47 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import type { VideoPlayerProps } from './types';
 
-	let { videoUrl, poster = '', title = '' }: VideoPlayerProps = $props();
+	let {
+		videoUrl,
+		poster = '',
+		title = '',
+		playbackState,
+		onPlaybackChange
+	}: VideoPlayerProps = $props();
 
 	// --- LES ÉTATS INTERNES (Variables réactives du composant) ---
 	// $state() indique à Svelte que ces variables vont changer au clic/action.
 	let videoRef = $state<HTMLVideoElement | null>(null);
 	let isPlaying = $state(false);
 	let playbackError = $state('');
+	let appliedPlaybackRevision = -1n;
+
+	function applyPlaybackState() {
+		if (!videoRef || !playbackState || videoRef.readyState < 1) return;
+		if (playbackState.revision <= appliedPlaybackRevision) return;
+
+		const elapsedSeconds = playbackState.isPlaying
+			? Math.max(0, Date.now() - Number(playbackState.updatedAtUnixMs)) / 1000
+			: 0;
+		const targetPosition = playbackState.positionSeconds + elapsedSeconds;
+		if (Math.abs(videoRef.currentTime - targetPosition) > 0.75) {
+			videoRef.currentTime = targetPosition;
+		}
+		appliedPlaybackRevision = playbackState.revision;
+
+		if (playbackState.isPlaying) {
+			videoRef.play().catch((error: unknown) => {
+				console.error('Synchronized video playback failed', error);
+				playbackError = m.watchroom_video_error();
+			});
+		} else {
+			videoRef.pause();
+		}
+	}
+
+	$effect(() => {
+		if (playbackState) applyPlaybackState();
+	});
 
 	// --- LES FONCTIONS ---
 	async function togglePlay() {
@@ -16,12 +50,14 @@
 
 		if (!videoRef.paused) {
 			videoRef.pause();
+			onPlaybackChange?.(videoRef.currentTime, false);
 			return;
 		}
 
 		playbackError = '';
 		try {
 			await videoRef.play();
+			onPlaybackChange?.(videoRef.currentTime, true);
 		} catch (error) {
 			console.error('Video playback failed', error);
 			playbackError = m.watchroom_video_error();
@@ -43,6 +79,7 @@
 		onclick={togglePlay}
 		onplay={() => (isPlaying = true)}
 		onpause={() => (isPlaying = false)}
+		onloadedmetadata={applyPlaybackState}
 		onerror={handleVideoError}
 	>
 		<track kind="captions" />
