@@ -1161,7 +1161,6 @@ dependencies = [
  "rmp-serde",
  "serde",
  "serde_json",
- "tokio",
  "tracing",
 ]
 
@@ -1188,7 +1187,6 @@ dependencies = [
  "rmp-serde",
  "serde",
  "serde_json",
- "tokio",
  "tracing",
  "wit-bindgen",
 ]
@@ -1243,7 +1241,6 @@ name = "dionysus_plugin_fixture"
 version = "0.1.0"
 dependencies = [
  "dionysus_metadata_sdk",
- "tokio",
  "tracing",
 ]
 
@@ -1253,7 +1250,6 @@ version = "0.1.0"
 dependencies = [
  "dionysus_metadata_sdk",
  "serde",
- "tokio",
  "tracing",
 ]
 
