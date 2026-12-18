@@ -4,7 +4,10 @@ export default defineConfig({
 	webServer: {
 		command: 'bun run build && bun run preview',
 		port: 4173,
-		reuseExistingServer: !process.env.CI
+		reuseExistingServer: !process.env.CI,
+		env: {
+			MOCK_MEDIA_CATALOG: '1'
+		}
 	},
 	testMatch: '**/*.e2e.{ts,js}',
 	use: {
