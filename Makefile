@@ -4,6 +4,7 @@ ENV_FILE ?= example/.env
 ENV_EXAMPLE ?= example/.env.example
 CERT_DIR ?= example/certs
 CERT_SCRIPT ?= scripts/generate-self-signed-cert.sh
+RUST_IMAGE ?= dionysus-rust:workspace
 
 # Load PUBLIC_HOST/ports from env file when present (for cert generation).
 PUBLIC_HOST := $(shell [ -f $(ENV_FILE) ] && sed -n 's/^PUBLIC_HOST=//p' $(ENV_FILE) | tail -n1)
@@ -15,7 +16,7 @@ HTTPS_PORT := $(if $(HTTPS_PORT),$(HTTPS_PORT),4443)
 
 DC := $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE)
 
-.PHONY: help all env certs pull build up down restart logs ps clean
+.PHONY: help all env certs pull build build-rust up down restart logs ps clean
 
 help:
 	@echo "Targets:"
@@ -23,6 +24,7 @@ help:
 	@echo "  make certs     Generate self-signed certs in $(CERT_DIR) (host openssl, no Docker)"
 	@echo "  make pull      Pull prebuilt images (postgres/redis/ollama/nginx)"
 	@echo "  make submodule Clones the necessary libraries used by this project."
+	@echo "  make build-rust  Build shared Rust workspace image ($(RUST_IMAGE))"
 	@echo "  make build     Build local service images"
 	@echo "  make up        Start the stack (detached); generates certs/env if needed"
 	@echo "  make down      Stop the stack"
@@ -56,7 +58,10 @@ submodule:
 	git submodule init
 	git submodule update
 
-build: env submodule
+build-rust: submodule
+	docker build -f rust.Dockerfile -t $(RUST_IMAGE) .
+
+build: env build-rust
 	$(DC) build
 
 up: certs
