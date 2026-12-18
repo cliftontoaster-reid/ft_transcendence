@@ -84,6 +84,35 @@ async fn scan_source(media_root: &Path, media_id: &Uuid) -> Option<PathBuf> {
   fallback
 }
 
+/// Resolve poster/thumbnail image path for a media id.
+pub async fn resolve_poster(media_root: &Path, media_id: &Uuid) -> Option<PathBuf> {
+  let media_root = media_root.to_path_buf();
+  let media_id = *media_id;
+  tokio::task::spawn_blocking(move || {
+    let mut conn = dionysus_db::try_establish_connection()?;
+    #[derive(diesel::QueryableByName)]
+    struct PosterRow {
+      #[diesel(sql_type = diesel::sql_types::Text)]
+      storage_path: String,
+    }
+    let rows: Vec<PosterRow> = diesel::sql_query(
+      r#"SELECT storage_path
+         FROM media_images
+         WHERE media_id = $1 AND type IN ('poster','thumbnail','backdrop','still')
+         ORDER BY CASE type::text
+           WHEN 'poster' THEN 0 WHEN 'thumbnail' THEN 1 WHEN 'backdrop' THEN 2 WHEN 'still' THEN 3 ELSE 4 END, id
+         LIMIT 1"#,
+    )
+    .bind::<diesel::sql_types::Uuid, _>(media_id)
+    .load(&mut conn)
+    .ok()?;
+    rows.into_iter().next().map(|r| media_root.join(r.storage_path))
+  })
+  .await
+  .ok()
+  .flatten()
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -193,33 +222,4 @@ mod tests {
       .await
       .expect("cleanup files");
   }
-}
-
-/// Resolve poster/thumbnail image path for a media id.
-pub async fn resolve_poster(media_root: &Path, media_id: &Uuid) -> Option<PathBuf> {
-  let media_root = media_root.to_path_buf();
-  let media_id = *media_id;
-  tokio::task::spawn_blocking(move || {
-    let mut conn = dionysus_db::try_establish_connection()?;
-    #[derive(diesel::QueryableByName)]
-    struct PosterRow {
-      #[diesel(sql_type = diesel::sql_types::Text)]
-      storage_path: String,
-    }
-    let rows: Vec<PosterRow> = diesel::sql_query(
-      r#"SELECT storage_path
-         FROM media_images
-         WHERE media_id = $1 AND type IN ('poster','thumbnail','backdrop','still')
-         ORDER BY CASE type::text
-           WHEN 'poster' THEN 0 WHEN 'thumbnail' THEN 1 WHEN 'backdrop' THEN 2 WHEN 'still' THEN 3 ELSE 4 END, id
-         LIMIT 1"#,
-    )
-    .bind::<diesel::sql_types::Uuid, _>(media_id)
-    .load(&mut conn)
-    .ok()?;
-    rows.into_iter().next().map(|r| media_root.join(r.storage_path))
-  })
-  .await
-  .ok()
-  .flatten()
 }
