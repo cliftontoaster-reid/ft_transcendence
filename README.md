@@ -1,6 +1,6 @@
-# ft_transcendence — Dionysus
-
 > _This project has been created as part of the 42 curriculum by `aurgeorg`, `bozil`, `jfranc`, `lfiorell`._
+
+# ft_transcendence — Dionysus
 
 ## 1. Description
 
@@ -239,7 +239,7 @@ GitHub Copilot: Used for automated code reviews, identifying potential bugs, and
 ## Running (Docker)
 
 ```sh
-make            # certs + build + up (https://localhost:4443)
+make all        # certs + build + up (https://localhost:4443)
 # or step by step:
 make env        # create example/.env from example/.env.example
 make certs      # generate self-signed certs in example/certs (host openssl)
