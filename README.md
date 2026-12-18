@@ -243,9 +243,9 @@ make            # certs + build + up (https://localhost:4443)
 # or step by step:
 make env        # create example/.env from example/.env.example
 make certs      # generate self-signed certs in example/certs (host openssl)
-make pull       # pull postgres/redis/ollama/nginx-proxy images
+make pull       # pull postgres/redis/ollama/nginx images
 make build      # build local service images
 make up         # start the stack
 ```
 
-Useful: `make logs`, `make ps`, `make down`. The stack listens on non-privileged ports (`HTTP_PORT=8080`, `HTTPS_PORT=4443` by default; set in `example/.env`). The TLS cert is generated on the host (no container entrypoint); trust/accept the self-signed cert in your browser for `https://localhost:4443`.
+Useful: `make logs`, `make ps`, `make down`. The stack listens on non-privileged ports (`HTTP_PORT=8080`, `HTTPS_PORT=4443` by default; set in `example/.env`). Nginx uses a static config (`example/nginx/default.conf.template`) with no Docker socket access. The TLS cert is generated on the host; trust/accept the self-signed cert in your browser for `https://localhost:4443`.

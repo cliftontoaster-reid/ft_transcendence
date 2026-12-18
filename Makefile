@@ -21,7 +21,7 @@ help:
 	@echo "Targets:"
 	@echo "  make env       Create $(ENV_FILE) from $(ENV_EXAMPLE) if missing"
 	@echo "  make certs     Generate self-signed certs in $(CERT_DIR) (host openssl, no Docker)"
-	@echo "  make pull      Pull prebuilt images (postgres/redis/ollama/nginx-proxy)"
+	@echo "  make pull      Pull prebuilt images (postgres/redis/ollama/nginx)"
 	@echo "  make submodule Clones the necessary libraries used by this project."
 	@echo "  make build     Build local service images"
 	@echo "  make up        Start the stack (detached); generates certs/env if needed"
