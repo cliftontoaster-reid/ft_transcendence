@@ -13,9 +13,7 @@ import type {
 	UserLeft,
 	LeaveChannel,
 	ChannelSnapshot,
-	Error,
-	PlaybackState,
-	PlaybackUpdate
+	Error
 } from '$lib/proto/dionysus/chat/v1/message_pb';
 import {
 	ClientFrameSchema,
@@ -27,9 +25,10 @@ import {
 	EditMessageSchema,
 	DeleteMessageSchema,
 	PingSchema,
-	MessageIDSchema,
-	PlaybackUpdateSchema
+	MessageIDSchema
 } from '$lib/proto/dionysus/chat/v1/message_pb';
+import type { PlaybackState, PlaybackUpdate } from '$lib/proto/dionysus/playback/v1/playback_pb';
+import { PlaybackUpdateSchema } from '$lib/proto/dionysus/playback/v1/playback_pb';
 import { UserIDSchema } from '$lib/proto/dionysus/user/v1/user_pb';
 import { RoomIDSchema } from '$lib/proto/dionysus/room/v1/room_pb';
 import { UUIDSchema } from '$lib/proto/dionysus/common/v1/asset_pb';

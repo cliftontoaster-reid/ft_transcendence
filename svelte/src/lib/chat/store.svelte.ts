@@ -5,9 +5,9 @@ import type {
 	ChannelSnapshot,
 	UserJoined,
 	UserLeft,
-	MessageEdited,
-	PlaybackState
+	MessageEdited
 } from '$lib/proto/dionysus/chat/v1/message_pb';
+import type { PlaybackState } from '$lib/proto/dionysus/playback/v1/playback_pb';
 import type { UserID } from '$lib/proto/dionysus/user/v1/user_pb';
 import { isUuid, uuidToBytes } from '$lib/uuid';
 
