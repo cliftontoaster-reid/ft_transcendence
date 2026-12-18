@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package dionysus.playback.v1;
+
+import "dionysus/room/v1/room.proto";
+
+message PlaybackUpdate {
+  dionysus.room.v1.RoomID room_id = 1;
+  double position_seconds = 2;
+  bool is_playing = 3;
+}
+
+message PlaybackState {
+  dionysus.room.v1.RoomID room_id = 1;
+  double position_seconds = 2;
+  bool is_playing = 3;
+  int64 updated_at_unix_ms = 4;
+  uint64 revision = 5;
+}

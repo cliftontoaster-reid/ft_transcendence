@@ -1,5 +1,6 @@
-use dionysus_proto::dionysus::chat::v1::{Message, PlaybackState, ServerFrame};
+use dionysus_proto::dionysus::chat::v1::{Message, ServerFrame};
 use dionysus_proto::dionysus::common::v1::Uuid;
+use dionysus_proto::dionysus::playback::v1::PlaybackState;
 use dionysus_proto::dionysus::room::v1::Room;
 use dionysus_proto::dionysus::user::v1::User;
 use dionysus_proto::google::r#type::DateTime;
