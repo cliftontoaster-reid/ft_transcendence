@@ -85,9 +85,6 @@ services:
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8000
       OIDC_CONFIG: /etc/dionysus/oidc.toml
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /auth
-      VIRTUAL_PORT: 8000
     volumes:
       - ./oidc.toml:/etc/dionysus/oidc.toml:ro
     depends_on:
@@ -120,10 +117,6 @@ services:
     environment:
       AUTH_SERVICE_URL: http://oidc:8000
       CHAT_ALLOWED_ORIGINS: ${CHAT_ALLOWED_ORIGINS:-https://localhost:4443,https://localhost:3000,https://localhost:5173}
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /chat
-      VIRTUAL_PORT: 9001
-      WEBSOCKET: "1"
     depends_on:
       oidc:
         condition: service_started
@@ -198,9 +191,6 @@ services:
       AUTH_SERVICE_URL: http://oidc:8000
       ROCKET_ADDRESS: 0.0.0.0
       ROCKET_PORT: 8001
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /media
-      VIRTUAL_PORT: 8001
     volumes:
       - media-data:/media
     depends_on:
@@ -211,25 +201,32 @@ services:
     networks:
       - dionysus
 
-  nginx-proxy:
-    image: nginxproxy/nginx-proxy:1.9-alpine
-    container_name: dionysus-nginx-proxy
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: dionysus-nginx
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-8080}:${HTTP_PORT:-8080}"
       - "${HTTPS_PORT:-4443}:${HTTPS_PORT:-4443}"
     environment:
-      DEFAULT_HOST: ${PUBLIC_HOST:-localhost}
       HTTP_PORT: ${HTTP_PORT:-8080}
       HTTPS_PORT: ${HTTPS_PORT:-4443}
-      DOCKER_HOST: unix:///var/run/docker.sock
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./nginx/default.conf.template:/etc/nginx/default.conf.template:ro
       - ./certs:/etc/nginx/certs:ro
-      - nginx-vhost:/etc/nginx/vhost.d
-      - nginx-html:/usr/share/nginx/html
+    command:
+      - /bin/sh
+      - -c
+      - |
+        envsubst '$${HTTP_PORT} $${HTTPS_PORT}' < /etc/nginx/default.conf.template > /etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+    depends_on:
+      - web
+      - oidc
+      - media-server
+      - chat
     healthcheck:
-      test: ["CMD", "nginx", "-t"]
+      test: ["CMD-SHELL", "nginx -t"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -251,9 +248,6 @@ services:
       AVATAR_UPLOAD_DIR: /app/uploads
       BODY_SIZE_LIMIT: 12M
       RECOMMENDATION_SERVICE_URL: http://recommendation:50053
-      VIRTUAL_HOST: ${PUBLIC_HOST:-localhost}
-      VIRTUAL_PATH: /
-      VIRTUAL_PORT: 3000
     volumes:
       - ../svelte/uploads:/app/uploads
     depends_on:
@@ -277,6 +271,4 @@ networks:
 volumes:
   import-data:
   media-data:
-  nginx-html:
-  nginx-vhost:
   ollama-data:
