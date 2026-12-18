@@ -1,7 +1,9 @@
 import { getLocale } from '$lib/paraglide/runtime.js';
 import { getCatalogMedia, listCatalogMedia, searchCatalogMedia } from '$lib/server/media-catalog';
-import { recommendationClient } from '$lib/server/grpc';
-import { toSuggestion } from '$lib/recommendations';
+import {
+	getForUserSuggestions,
+	getTrendingSuggestions
+} from '$lib/server/recommendation-service';
 import { uuidToBytes } from '$lib/uuid';
 import type { PageServerLoad } from './$types';
 import type { MediaCard } from '$lib/server/media';
@@ -43,25 +45,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const q = (url.searchParams.get('q') ?? '').trim();
 	const locale = getLocale();
 
-	const trendingPromise = recommendationClient
-		.getTrending({ limit: LIMIT })
-		.then((response) => response.items.map(toSuggestion))
-		.catch((error) => {
-			console.error('RecommendationService.GetTrending failed', error);
-			return null;
-		});
+	const trendingPromise = getTrendingSuggestions(LIMIT).catch((error) => {
+		console.error('RecommendationService.GetTrending failed', error);
+		return null;
+	});
 
 	const forYouPromise = locals.userId
-		? recommendationClient
-				.getForUser({
-					userId: { value: uuidToBytes(locals.userId) },
-					limit: LIMIT
-				})
-				.then((response) => response.items.map(toSuggestion))
-				.catch((error) => {
-					console.error('RecommendationService.GetForUser failed', error);
-					return null;
-				})
+		? getForUserSuggestions(locals.userId, LIMIT).catch((error) => {
+				console.error('RecommendationService.GetForUser failed', error);
+				return null;
+			})
 		: Promise.resolve([]);
 
 	const libraryPromise = q
