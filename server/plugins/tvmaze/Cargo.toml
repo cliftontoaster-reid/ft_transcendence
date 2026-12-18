@@ -9,5 +9,4 @@ crate-type = ["cdylib"]
 [dependencies]
 dionysus_metadata_sdk = { path = "../../crates/dionysus_metadata_sdk", version = "0.1.0" }
 serde = { version = "1.0.230", features = ["derive"] }
-tokio = { version = "1.54.2", features = ["full"] }
 tracing = { version = "0.1.45", features = ["async-await"] }
