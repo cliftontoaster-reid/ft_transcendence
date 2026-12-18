@@ -13,5 +13,4 @@ crate-type = ["cdylib"]
 dionysus_metadata_sdk = { version = "0.1.0", path = "../../crates/dionysus_metadata_sdk" }
 
 [dependencies]
-tokio = { version = "1.54.2", features = ["full"] }
 tracing = { version = "0.1.45", features = ["async-await"] }

@@ -14,33 +14,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-FROM rust:1-bookworm AS builder
-
-RUN apt-get update \
-	&& apt-get install -y --no-install-recommends \
-	build-essential \
-	pkg-config \
-	libpq-dev \
-	libssl-dev \
-	protobuf-compiler \
-	libprotobuf-dev \
-	&& apt-get clean \
-	&& rm -rf /var/lib/apt/lists/*
-
-WORKDIR /workspace
-
-COPY ./server/Cargo.toml ./server/Cargo.lock ./server/diesel.toml ./server/
-COPY ./server/crates ./server/crates
-COPY ./server/plugins ./server/plugins
-COPY ./server/migrations ./server/migrations
-COPY ./proto ./proto
-COPY ./third_party/googleapis ./third_party/googleapis
-
-RUN mkdir -p /workspace/third_party/googleapis/google/protobuf \
-	&& cp /usr/include/google/protobuf/*.proto /workspace/third_party/googleapis/google/protobuf/
-
-WORKDIR /workspace/server
-RUN cargo build --release --locked -p dionysus_user
+ARG RUST_IMAGE=dionysus-rust:workspace
+FROM ${RUST_IMAGE} AS rust
 
 FROM debian:bookworm-slim AS production
 
@@ -56,11 +31,11 @@ WORKDIR /app
 
 ENV USER_LISTEN_ADDR=0.0.0.0:50052
 
-COPY --from=builder /workspace/server/target/release/dionysus_user /usr/local/bin/dionysus_user
+COPY --from=rust /workspace/server/target/release/dionysus_user /usr/local/bin/dionysus_user
 
 EXPOSE 50052
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD bash -c 'echo > /dev/tcp/127.0.0.1/50052'
+	CMD bash -c 'echo > /dev/tcp/127.0.0.1/50052'
 
 CMD ["dionysus_user"]
