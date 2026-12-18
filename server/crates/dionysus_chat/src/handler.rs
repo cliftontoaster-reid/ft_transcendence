@@ -197,6 +197,11 @@ async fn dispatch(
             payload: Some(SPayload::Snapshot(info.snapshot)),
           })
           .await;
+        let _ = tx
+          .send(ServerFrame {
+            payload: Some(SPayload::PlaybackState(info.playback_state)),
+          })
+          .await;
       }
 
       // broadcast joined
@@ -324,7 +329,36 @@ async fn dispatch(
       state.broadcast(&channel_id, frame).await;
       Ok(())
     }
-
+    Payload::PlaybackUpdate(update) => {
+      let room_id = update
+        .room_id
+        .and_then(|room| room.value)
+        .map(|uuid| uuid.value.to_vec())
+        .ok_or("missing room_id")?;
+      if !room_id.starts_with(b"watch:") {
+        return Err("playback updates are only available in watch rooms".to_string());
+      }
+      if !update.position_seconds.is_finite() || update.position_seconds < 0.0 {
+        return Err("invalid playback position".to_string());
+      }
+      let playback_state = state
+        .update_playback(
+          conn_id,
+          room_id.clone(),
+          update.position_seconds,
+          update.is_playing,
+        )
+        .await?;
+      state
+        .broadcast(
+          &room_id,
+          ServerFrame {
+            payload: Some(SPayload::PlaybackState(playback_state)),
+          },
+        )
+        .await;
+      Ok(())
+    }
     Payload::Ping(_) => {
       let conn_tx = {
         let st = state.inner.read().await;
