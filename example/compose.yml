@@ -16,13 +16,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
       POSTGRES_DB: ${POSTGRES_DB:-diesel_demo}
     volumes:
-      - ./data/postgres:/var/lib/postgresql
+      - postgres-data:/var/lib/postgresql
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-username} -d ${POSTGRES_DB:-diesel_demo}",
-        ]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-username} -d ${POSTGRES_DB:-diesel_demo}" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,11 +28,11 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
     volumes:
-      - ./data/redis:/data
+      - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,7 +45,7 @@ services:
     volumes:
       - ollama-data:/root/.ollama
     healthcheck:
-      test: ["CMD", "ollama", "list"]
+      test: [ "CMD", "ollama", "list" ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -59,7 +55,7 @@ services:
 
   ollama-model:
     image: ollama/ollama:latest
-    command: ["pull", "${EMBEDDING_MODEL:-nomic-embed-text}"]
+    command: [ "pull", "${EMBEDDING_MODEL:-nomic-embed-text}" ]
     environment:
       OLLAMA_HOST: ollama:11434
     volumes:
@@ -226,7 +222,7 @@ services:
       - media-server
       - chat
     healthcheck:
-      test: ["CMD-SHELL", "nginx -t"]
+      test: [ "CMD-SHELL", "nginx -t" ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -271,4 +267,6 @@ networks:
 volumes:
   import-data:
   media-data:
+  redis-data:
   ollama-data:
+  postgres-data:
