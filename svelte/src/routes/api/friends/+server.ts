@@ -8,6 +8,7 @@ import type { RequestHandler } from './$types';
 function handleServiceError(operation: string, cause: unknown): never {
 	if (cause instanceof ConnectError) {
 		if (cause.code === Code.NotFound) error(404, 'User not found');
+		if (cause.code === Code.AlreadyExists) error(409, cause.rawMessage);
 		if (cause.code === Code.InvalidArgument) error(400, cause.rawMessage);
 		if (cause.code === Code.PermissionDenied) error(403, 'Not allowed');
 		console.error(`UserService.${operation} failed`, cause);
@@ -20,11 +21,15 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.userId) error(401, 'Not authenticated');
 
 	try {
-		const { friends } = await userClient.getFriendList(
+		const { friends, incomingRequests, outgoingRequests } = await userClient.getFriendList(
 			{ userId: { value: { value: uuidToBytes(locals.userId) } } },
 			{ headers: { 'user-id': locals.userId } }
 		);
-		return json({ friends: friends.map(toProfile) });
+		return json({
+			friends: friends.map(toProfile),
+			incomingRequests: incomingRequests.map(toProfile),
+			outgoingRequests: outgoingRequests.map(toProfile)
+		});
 	} catch (cause) {
 		handleServiceError('GetFriendList', cause);
 	}

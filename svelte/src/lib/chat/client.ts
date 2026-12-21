@@ -9,6 +9,7 @@ import type {
 	Ping,
 	Message,
 	MessageEdited,
+	MessageDeleted,
 	UserJoined,
 	UserLeft,
 	LeaveChannel,
@@ -41,6 +42,7 @@ export type ChatEvent =
 	| { type: 'error'; error: Error }
 	| { type: 'message'; message: Message }
 	| { type: 'edited'; edited: MessageEdited }
+	| { type: 'deleted'; deleted: MessageDeleted }
 	| { type: 'joined'; joined: UserJoined }
 	| { type: 'left'; left: UserLeft }
 	| { type: 'snapshot'; snapshot: ChannelSnapshot }
@@ -254,6 +256,9 @@ export class ChatClient {
 				break;
 			case 'edited':
 				this.emit({ type: 'edited', edited: frame.payload.value });
+				break;
+			case 'deleted':
+				this.emit({ type: 'deleted', deleted: frame.payload.value });
 				break;
 			case 'joined':
 				this.emit({ type: 'joined', joined: frame.payload.value });

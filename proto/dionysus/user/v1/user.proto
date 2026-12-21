@@ -99,6 +99,8 @@ message GetFriendListRequest {
 
 message GetFriendListResponse {
   repeated User friends = 1;
+  repeated User incoming_requests = 2;
+  repeated User outgoing_requests = 3;
 }
 
 message AddFriendRequest {
@@ -114,6 +116,13 @@ message RemoveFriendRequest {
 }
 
 message RemoveFriendResponse {}
+
+message RespondFriendRequestRequest {
+  UserID requester_id = 1;
+  bool accept = 2;
+}
+
+message RespondFriendRequestResponse {}
 
 // SERVICES
 service UserService {
@@ -135,4 +144,6 @@ service UserService {
   rpc AddFriend(AddFriendRequest) returns (AddFriendResponse);
   // Remove a friend
   rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse);
+  // Accept or reject a pending friend request
+  rpc RespondFriendRequest(RespondFriendRequestRequest) returns (RespondFriendRequestResponse);
 }
