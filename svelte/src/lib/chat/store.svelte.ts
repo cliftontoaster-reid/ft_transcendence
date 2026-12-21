@@ -5,7 +5,8 @@ import type {
 	ChannelSnapshot,
 	UserJoined,
 	UserLeft,
-	MessageEdited
+	MessageEdited,
+	MessageDeleted
 } from '$lib/proto/dionysus/chat/v1/message_pb';
 import type { PlaybackState } from '$lib/proto/dionysus/playback/v1/playback_pb';
 import type { UserID } from '$lib/proto/dionysus/user/v1/user_pb';
@@ -201,6 +202,10 @@ export class ChatStore {
 				this.handleEdited(event.edited);
 				break;
 
+			case 'deleted':
+				this.handleDeleted(event.deleted);
+				break;
+
 			case 'joined':
 				this.handleJoined(event.joined);
 				break;
@@ -348,6 +353,28 @@ export class ChatStore {
 				delete this.unreadDirectMessages[dmFriendId];
 			} else {
 				this.unreadDirectMessages[dmFriendId] = true;
+			}
+		}
+	}
+
+	private handleDeleted(deleted: MessageDeleted) {
+		const messageId = deleted.id?.value?.value;
+		if (!messageId) return;
+		const id = uuidToString(messageId);
+		const roomIdBytes = deleted.roomId?.value?.value;
+		const globalBytes = new TextEncoder().encode('global');
+		const channelId = roomIdBytes
+			? roomIdBytes.length === globalBytes.length &&
+				roomIdBytes.every((byte, index) => byte === globalBytes[index])
+				? 'global'
+				: new TextDecoder().decode(roomIdBytes)
+			: null;
+
+		for (const [currentChannelId, messages] of Object.entries(this.messagesByChannel)) {
+			if (channelId && currentChannelId !== channelId) continue;
+			const remaining = messages.filter((message) => message.id !== id);
+			if (remaining.length !== messages.length) {
+				this.messagesByChannel[currentChannelId] = remaining;
 			}
 		}
 	}

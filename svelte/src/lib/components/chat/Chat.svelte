@@ -43,6 +43,7 @@
 
 	let replyTo = $state<{ id: string; senderName: string; text: string } | null>(null);
 	let friends = $state<Friend[]>([]);
+	let outgoingFriendRequestIds = $state<string[]>([]);
 	let friendsRefreshKey = $state(0);
 	let profilePreview = $state<Profile | null>(null);
 	let profileLoading = $state(false);
@@ -82,6 +83,12 @@
 	const isPreviewFriend = $derived(
 		!!previewUserId &&
 			friends.some((friend) => normalizeId(friend.id) === normalizeId(previewUserId))
+	);
+	const isPreviewFriendRequestPending = $derived(
+		!!previewUserId &&
+			outgoingFriendRequestIds.some(
+				(requestedId) => normalizeId(requestedId) === normalizeId(previewUserId)
+			)
 	);
 
 	function normalizeId(id: string) {
@@ -129,8 +136,9 @@
 		}
 	}
 
-	function updateFriends(nextFriends: Friend[]) {
+	function updateFriends(nextFriends: Friend[], outgoingRequestIds: string[] = []) {
 		friends = nextFriends;
+		outgoingFriendRequestIds = outgoingRequestIds;
 		chatStore.setKnownUsers(
 			nextFriends.map((friend) => ({
 				id: friend.id,
@@ -179,7 +187,9 @@
 			if (!response.ok || !body?.friend) {
 				throw new Error(body?.message || m.contacts_error_add_failed());
 			}
-			updateFriends([...friends, body.friend]);
+			if (!outgoingFriendRequestIds.includes(body.friend.id)) {
+				outgoingFriendRequestIds = [...outgoingFriendRequestIds, body.friend.id];
+			}
 			friendsRefreshKey += 1;
 		} catch (error) {
 			profileError = error instanceof Error ? error.message : m.contacts_error_add_failed();
@@ -212,9 +222,7 @@
 	// Function to handle reacting to a message
 	function reactToMessage(message: ChatMessage, emoji: string, existingReplyId?: string) {
 		if (existingReplyId) {
-			// Remove the reaction if the user has already added the same emoji.
-			// TODO: Connect this to the chatStore / Protobuf reaction-removal method.
-			chatStore.deleteMessage?.(existingReplyId);
+			chatStore.deleteMessage(existingReplyId);
 			return;
 		}
 		chatStore.sendMessage(emoji, message.id);
@@ -407,6 +415,10 @@
 							{#if isPreviewFriend}
 								<button type="button" onclick={messageProfilePreview}>
 									{m.chat_profile_message_button()}
+								</button>
+							{:else if isPreviewFriendRequestPending}
+								<button type="button" disabled>
+									{m.chat_profile_friend_request_sent()}
 								</button>
 							{:else}
 								<button
