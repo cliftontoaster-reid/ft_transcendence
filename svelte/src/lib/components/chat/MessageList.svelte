@@ -43,8 +43,8 @@
 		);
 	}
 
-	function getTextReplies(messageId: string) {
-		return getReplies(messageId).filter((reply) => !isEmojiReply(reply.text));
+	function getMessage(messageId: string | undefined) {
+		return messageId ? messages.find((candidate) => candidate.id === messageId) : undefined;
 	}
 
 	function getGroupedReactions(messageId: string) {
@@ -98,10 +98,13 @@
 				: m.chat_empty_general()}
 		</p>
 	{:else}
-		{#each messages.filter((message) => !message.repliesTo) as message (message.id)}
+		{#each messages.filter(
+			(message) => !message.repliesTo || !isEmojiReply(message.text)
+		) as message (message.id)}
 			<div class="message-group" class:own={message.isOwn} class:other={!message.isOwn}>
 				<ChatMessage
 					{message}
+					repliedTo={getMessage(message.repliesTo)}
 					isOwn={message.isOwn}
 					isEmojiPickerOpen={reactionPickerMessageId === message.id}
 					onToggleEmojiPicker={() => toggleReactionPicker(message.id)}
@@ -146,17 +149,6 @@
 										</ul>
 									</div>
 								{/if}
-							</div>
-						{/each}
-					</div>
-				{/if}
-
-				{#if getTextReplies(message.id).length > 0}
-					<div class="replies" class:own={message.isOwn} class:other={!message.isOwn}>
-						{#each getTextReplies(message.id) as reply (reply.id)}
-							<div class="reply" title={m.chat_reply_title_from({ name: reply.senderName })}>
-								<span class="reply-sender">{m.chat_reply_sender({ name: reply.senderName })}</span>
-								{reply.text}
 							</div>
 						{/each}
 					</div>
@@ -291,47 +283,4 @@
         gap: 0.2rem;
     }
 
-    .replies {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        max-width: 80%;
-        margin-top: 0.25rem;
-    }
-
-    .replies.own {
-        align-self: flex-end;
-    }
-
-    .replies.other {
-        align-self: flex-start;
-    }
-
-    .reply {
-        box-sizing: border-box;
-        max-width: 100%;
-        padding: 0.35rem 0.6rem;
-        border-radius: 8px;
-        color: #ffffff;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
-        font-size: 0.9rem;
-    }
-
-    .replies.own .reply {
-        background: #8f015f;
-    }
-
-    .replies.other .reply {
-        background: #27272a;
-        color: #e4e4e7;
-    }
-
-    .reply-sender {
-        margin-right: 0.25rem;
-        font-size: 0.7rem;
-        opacity: 0.7;
-        font-weight: 600;
-        color: #a1a1aa;
-    }
 </style>
