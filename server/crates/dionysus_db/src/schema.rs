@@ -224,6 +224,14 @@ diesel::table! {
 }
 
 diesel::table! {
+  user_friend_requests (sender_id, recipient_id) {
+    sender_id -> Uuid,
+    recipient_id -> Uuid,
+    created_at -> Timestamptz,
+  }
+}
+
+diesel::table! {
   viewer_profiles (id) {
     id -> Uuid,
     user_id -> Uuid,
@@ -404,6 +412,7 @@ diesel::allow_tables_to_appear_in_same_query!(
   sessions,
   user_roles,
   user_friends,
+  user_friend_requests,
   users,
   viewer_profiles,
   watch_history,

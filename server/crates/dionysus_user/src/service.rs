@@ -2,10 +2,11 @@ use std::{collections::HashSet, sync::Mutex};
 
 use diesel::{PgConnection, result::Error as DieselError};
 use dionysus_db::{
-  add_user_friend, create_user, find_user, find_user_by_username, find_users_by_ids,
-  is_username_conflict, list_user_friends,
+  create_user, find_user, find_user_by_username, find_users_by_ids, is_username_conflict,
+  list_incoming_friend_requests, list_outgoing_friend_requests, list_user_friends,
   models::{NewUser, User, UserProfileChanges},
-  remove_user_friend, update_user_profile, username_exists, validate_profile,
+  remove_user_friend, respond_to_friend_request, send_user_friend_request, update_user_profile,
+  username_exists, validate_profile,
 };
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
@@ -18,7 +19,8 @@ use dionysus_proto::dionysus::{
     CreateProfileRequest, CreateProfileResponse, GetFriendListRequest, GetFriendListResponse,
     GetProfileByUsernameRequest, GetProfileByUsernameResponse, GetProfileRequest,
     GetProfileResponse, RemoveFriendRequest, RemoveFriendResponse, UpdateProfileRequest,
-    UpdateProfileResponse, User as ProtoUser, UserId, user_service_server::UserService,
+    UpdateProfileResponse, RespondFriendRequestRequest, RespondFriendRequestResponse,
+    User as ProtoUser, UserId, user_service_server::UserService,
   },
 };
 
@@ -282,8 +284,14 @@ impl UserService for UserServiceImpl {
       .lock()
       .map_err(|_| Status::internal("database connection lock poisoned"))?;
     let friends = list_user_friends(&mut connection, user_id).map_err(Self::database_error)?;
+    let incoming_requests =
+      list_incoming_friend_requests(&mut connection, user_id).map_err(Self::database_error)?;
+    let outgoing_requests =
+      list_outgoing_friend_requests(&mut connection, user_id).map_err(Self::database_error)?;
     Ok(Response::new(GetFriendListResponse {
       friends: friends.into_iter().map(Self::to_proto).collect(),
+      incoming_requests: incoming_requests.into_iter().map(Self::to_proto).collect(),
+      outgoing_requests: outgoing_requests.into_iter().map(Self::to_proto).collect(),
     }))
   }
 
@@ -310,7 +318,14 @@ impl UserService for UserServiceImpl {
     if friend.disabled {
       return Err(Status::not_found("user not found"));
     }
-    add_user_friend(&mut connection, user_id, friend.id).map_err(Self::database_error)?;
+    if list_user_friends(&mut connection, user_id)
+      .map_err(Self::database_error)?
+      .iter()
+      .any(|existing| existing.id == friend.id)
+    {
+      return Err(Status::already_exists("user is already your friend"));
+    }
+    send_user_friend_request(&mut connection, user_id, friend.id).map_err(Self::database_error)?;
 
     Ok(Response::new(AddFriendResponse {
       friend: Some(Self::to_proto(friend)),
@@ -335,5 +350,31 @@ impl UserService for UserServiceImpl {
       .map_err(|_| Status::internal("database connection lock poisoned"))?;
     remove_user_friend(&mut connection, user_id, friend_id).map_err(Self::database_error)?;
     Ok(Response::new(RemoveFriendResponse {}))
+  }
+
+  async fn respond_friend_request(
+    &self,
+    request: Request<RespondFriendRequestRequest>,
+  ) -> Result<Response<RespondFriendRequestResponse>, Status> {
+    let user_id = Self::request_user_id(&request)?;
+    let request = request.into_inner();
+    let requester_id = Self::id_from_proto(request.requester_id, "requester_id")?;
+    if requester_id == user_id {
+      return Err(Status::invalid_argument(
+        "you cannot respond to your own friend request",
+      ));
+    }
+
+    let mut connection = self
+      .connection
+      .lock()
+      .map_err(|_| Status::internal("database connection lock poisoned"))?;
+    respond_to_friend_request(&mut connection, user_id, requester_id, request.accept).map_err(
+      |error| match error {
+        DieselError::NotFound => Status::not_found("friend request not found"),
+        error => Self::database_error(error),
+      },
+    )?;
+    Ok(Response::new(RespondFriendRequestResponse {}))
   }
 }
