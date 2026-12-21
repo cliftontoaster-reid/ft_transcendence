@@ -9,6 +9,7 @@
 		currentUserId,
 		isDirectMessage,
 		channelName,
+		replyingToId,
 		onReply,
 		onReact,
 		onOpenProfile
@@ -17,6 +18,7 @@
 		currentUserId: string | null;
 		isDirectMessage: boolean;
 		channelName: string;
+		replyingToId: string | null;
 		onReply: (message: ChatMessageData) => void;
 		onReact: (message: ChatMessageData, emoji: string, existingReplyId?: string) => void;
 		onOpenProfile: (userId: string) => void;
@@ -103,6 +105,7 @@
 					repliedTo={getMessage(message.repliesTo)}
 					isOwn={message.isOwn}
 					isEmojiPickerOpen={reactionPickerMessageId === message.id}
+					isReplying={replyingToId === message.id}
 					onToggleEmojiPicker={() => toggleReactionPicker(message.id)}
 					onReply={() => onReply(message)}
 					onReact={(emoji: string) =>
