@@ -6,6 +6,7 @@
 
 	let {
 		message,
+		repliedTo,
 		isOwn,
 		isEmojiPickerOpen,
 		onToggleEmojiPicker,
@@ -14,6 +15,7 @@
 		onOpenProfile
 	}: {
 		message: ChatMessageData;
+		repliedTo?: ChatMessageData;
 		isOwn: boolean;
 		isEmojiPickerOpen: boolean;
 		onToggleEmojiPicker: () => void;
@@ -48,6 +50,12 @@
 		</button>
 	{:else}
 		<span class="sender">{message.senderName}</span>
+	{/if}
+	{#if repliedTo}
+		<div class="reply-context">
+			<span class="reply-context-sender">{repliedTo.senderName}</span>
+			<span class="reply-context-text">{repliedTo.text}</span>
+		</div>
 	{/if}
 	<p class="message-text">
 		{#each messageParts as part, index (`${index}-${part}`)}
@@ -151,6 +159,34 @@
 	.sender-link:focus-visible {
 		opacity: 1;
 		text-decoration: underline;
+	}
+
+	.reply-context {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		margin-bottom: 0.45rem;
+		padding: 0.35rem 0.55rem;
+		border-left: 3px solid currentColor;
+		border-radius: 3px;
+		background: rgb(0 0 0 / 18%);
+	}
+
+	.reply-context-sender {
+		font-size: 0.7rem;
+		font-weight: 600;
+		opacity: 0.75;
+	}
+
+	.reply-context-text {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		font-size: 0.8rem;
+		opacity: 0.85;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
 	}
 
 	.message-text {
