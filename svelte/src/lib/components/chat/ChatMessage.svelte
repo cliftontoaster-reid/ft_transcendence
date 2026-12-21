@@ -9,6 +9,7 @@
 		repliedTo,
 		isOwn,
 		isEmojiPickerOpen,
+		isReplying,
 		onToggleEmojiPicker,
 		onReply,
 		onReact,
@@ -18,6 +19,7 @@
 		repliedTo?: ChatMessageData;
 		isOwn: boolean;
 		isEmojiPickerOpen: boolean;
+		isReplying: boolean;
 		onToggleEmojiPicker: () => void;
 		onReply: () => void;
 		onReact: (emoji: string) => void;
@@ -43,7 +45,13 @@
 	});
 </script>
 
-<div class="message" class:user={isOwn} class:other={!isOwn} class:edited={message.edited}>
+<div
+	class="message"
+	class:user={isOwn}
+	class:other={!isOwn}
+	class:edited={message.edited}
+	class:replying={isReplying}
+>
 	{#if !isOwn && message.senderId !== 'unknown'}
 		<button class="sender sender-link" type="button" onclick={onOpenProfile}>
 			{message.senderName}
@@ -94,6 +102,7 @@
 			type="button"
 			aria-label={m.chat_message_reply_label()}
 			title={m.chat_message_reply_title()}
+			aria-pressed={isReplying}
 			onclick={onReply}
 		>
 			↩
@@ -235,6 +244,10 @@
 		display: flex;
 	}
 
+	.message.replying .message-actions {
+		display: flex;
+	}
+
 	.message-actions button {
 		padding: 0.2rem 0.35rem;
 		border: 0;
@@ -251,6 +264,14 @@
 	.message-actions button:hover,
 	.message-actions button:focus-visible {
 		color: #ffad5c;
+	}
+
+	.message.replying .message-actions button[aria-pressed='true'] {
+		border-radius: 0.25rem;
+		background: #ffad5c;
+		color: #170e08;
+		box-shadow: inset 0 2px 3px rgb(0 0 0 / 35%);
+		transform: translateY(1px);
 	}
 
 	@keyframes fadeIn {
