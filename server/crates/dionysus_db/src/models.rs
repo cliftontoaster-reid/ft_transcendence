@@ -3,7 +3,8 @@ use crate::{
     genre, media, media_credit, media_external_ids, media_genre, media_images, media_rating,
     media_track, media_translations, metadata_source, my_list, oidc_identities, permissions,
     person, person_external_ids, recommendation, recommendation_event, role_permissions, roles,
-    sessions, user_friends, user_roles, users, viewer_profiles, watch_history, watch_progress,
+    sessions, user_friend_requests, user_friends, user_roles, users, viewer_profiles,
+    watch_history, watch_progress,
   },
   types::{
     media_image_type::MediaImageType, media_kind::MediaKind, media_track_type::MediaTrackType,
@@ -159,6 +160,22 @@ pub struct UserFriend {
 pub struct NewUserFriend {
   pub user_id: Uuid,
   pub friend_id: Uuid,
+}
+
+#[derive(Queryable, Selectable, Identifiable, Debug)]
+#[diesel(primary_key(sender_id, recipient_id))]
+#[diesel(table_name = user_friend_requests)]
+pub struct UserFriendRequest {
+  pub sender_id: Uuid,
+  pub recipient_id: Uuid,
+  pub created_at: DateTime<Utc>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = user_friend_requests)]
+pub struct NewUserFriendRequest {
+  pub sender_id: Uuid,
+  pub recipient_id: Uuid,
 }
 
 // --- Viewer profiles ---

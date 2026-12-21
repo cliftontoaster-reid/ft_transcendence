@@ -20,13 +20,16 @@
   }: {
     onDirectMessage?: (userId: string) => void;
     onInviteToRoom?: (friend: Friend) => Promise<void>;
-    onFriendsChange?: (friends: Friend[]) => void;
+    onFriendsChange?: (friends: Friend[], outgoingRequestIds?: string[]) => void;
     refreshKey?: number;
     embedded?: boolean;
     allowRoomInvites?: boolean;
   } = $props();
 
   let friends = $state<Friend[]>([]);
+  let incomingRequests = $state<Friend[]>([]);
+  let outgoingRequests = $state<Friend[]>([]);
+  let respondingToRequestId = $state<string | null>(null);
   let contacts = $derived(friends.map((friend) => ({
     ...friend,
     name: friend.displayName || friend.username,
@@ -71,13 +74,19 @@
     try {
       const response = await fetch('/api/friends');
       const body = (await response.json().catch(() => null)) as
-        | { friends?: Friend[] }
+        | {
+            friends?: Friend[];
+            incomingRequests?: Friend[];
+            outgoingRequests?: Friend[];
+          }
         | null;
       if (!response.ok || !body || !Array.isArray(body.friends)) {
         throw new Error('Unable to load friends');
       }
       friends = body.friends;
-      onFriendsChange?.(body.friends);
+      incomingRequests = body.incomingRequests ?? [];
+      outgoingRequests = body.outgoingRequests ?? [];
+      onFriendsChange?.(body.friends, outgoingRequests.map((request) => request.id));
       loadError = '';
     } catch (error) {
       console.error('Failed to load friends', error);
@@ -138,7 +147,7 @@
         });
         if (!response.ok) throw new Error('Unable to remove friend');
         friends = friends.filter((friend) => friend.id !== contactId);
-        onFriendsChange?.(friends);
+        onFriendsChange?.(friends, outgoingRequests.map((request) => request.id));
         selectedAction = m.contacts_removed_notice({ name: contact?.name ?? contactId });
       } catch (error) {
         console.error('Failed to remove friend', error);
@@ -167,6 +176,10 @@
       addContactError = m.contacts_error_duplicate();
       return;
     }
+    if (outgoingRequests.some((request) => request.username.toLowerCase() === username.toLowerCase())) {
+      addContactError = m.contacts_request_already_sent();
+      return;
+    }
 
     try {
       const response = await fetch('/api/friends', {
@@ -182,14 +195,53 @@
         return;
       }
       if (!response.ok || !body?.friend) throw new Error('Unable to add friend');
-      friends = [...friends, body.friend];
-      onFriendsChange?.(friends);
+      const friend = body.friend;
+      if (!outgoingRequests.some((request) => request.id === friend.id)) {
+        outgoingRequests = [...outgoingRequests, friend];
+      }
+      onFriendsChange?.(friends, outgoingRequests.map((request) => request.id));
+      selectedAction = m.contacts_request_sent_notice({
+        name: friend.displayName || friend.username
+      });
       newContactUsername = '';
       addContactError = '';
       isAddContactOpen = false;
     } catch (error) {
       console.error('Failed to add friend', error);
       addContactError = m.contacts_error_add_failed();
+    }
+  }
+
+  async function respondToRequest(request: Friend, accept: boolean) {
+    if (respondingToRequestId) return;
+    respondingToRequestId = request.id;
+    try {
+      const response = await fetch('/api/friends/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requesterId: request.id, accept })
+      });
+      if (!response.ok) throw new Error('Unable to respond to friend request');
+
+      incomingRequests = incomingRequests.filter((item) => item.id !== request.id);
+      if (accept) {
+        outgoingRequests = outgoingRequests.filter((item) => item.id !== request.id);
+        outgoingRequests = outgoingRequests.filter((item) => item.id !== request.id);
+        friends = [...friends, request];
+        selectedAction = m.contacts_request_accepted_notice({
+          name: request.displayName || request.username
+        });
+      } else {
+        selectedAction = m.contacts_request_declined_notice({
+          name: request.displayName || request.username
+        });
+      }
+      onFriendsChange?.(friends, outgoingRequests.map((item) => item.id));
+    } catch (error) {
+      console.error('Failed to respond to friend request', error);
+      selectedAction = m.contacts_error_respond_request();
+    } finally {
+      respondingToRequestId = null;
     }
   }
 
@@ -249,6 +301,48 @@
           <p class="add-contact-error" role="alert">{addContactError}</p>
         {/if}
       </form>
+    {/if}
+    {#if incomingRequests.length > 0}
+      <section class="friend-requests" aria-label={m.contacts_incoming_requests()}>
+        <h3>{m.contacts_incoming_requests()}</h3>
+        <ul class="request-list">
+          {#each incomingRequests as request (request.id)}
+            <li class="request-item">
+              <span>{request.displayName || request.username}</span>
+              <div class="request-actions">
+                <button
+                  type="button"
+                  disabled={respondingToRequestId === request.id}
+                  onclick={() => respondToRequest(request, true)}
+                >
+                  {m.contacts_request_accept()}
+                </button>
+                <button
+                  type="button"
+                  class="decline"
+                  disabled={respondingToRequestId === request.id}
+                  onclick={() => respondToRequest(request, false)}
+                >
+                  {m.contacts_request_decline()}
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if outgoingRequests.length > 0}
+      <section class="friend-requests" aria-label={m.contacts_outgoing_requests()}>
+        <h3>{m.contacts_outgoing_requests()}</h3>
+        <ul class="request-list">
+          {#each outgoingRequests as request (request.id)}
+            <li class="request-item">
+              <span>{request.displayName || request.username}</span>
+              <span class="request-pending">{m.contacts_request_pending()}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
     {/if}
     <ul class="contact-list">
       {#each visibleContacts as contact (contact.id)}
@@ -446,6 +540,65 @@
 
   .add-contact-form button:hover {
     background: #472b28;
+  }
+
+  .friend-requests {
+    margin-bottom: 0.75rem;
+  }
+
+  .friend-requests h3 {
+    margin: 0 0 0.35rem;
+    color: #ffad5c;
+    font-size: 0.7rem;
+  }
+
+  .request-list {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .request-item {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 0;
+    color: #e4e4e7;
+    font-size: 0.7rem;
+  }
+
+  .request-item > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .request-actions {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .request-actions button {
+    flex: 1;
+    padding: 0.25rem;
+    border: 1px solid rgb(255 173 92 / 65%);
+    border-radius: 4px;
+    background: #35242b;
+    color: #ffad5c;
+    font-size: 0.65rem;
+    cursor: pointer;
+  }
+
+  .request-actions button.decline {
+    border-color: #52525b;
+    background: #27272a;
+    color: #d4d4d8;
+  }
+
+  .request-pending {
+    color: #a1a1aa;
+    font-size: 0.65rem;
   }
 
   .add-contact-error {
