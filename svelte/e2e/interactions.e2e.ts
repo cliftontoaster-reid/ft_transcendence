@@ -1,15 +1,22 @@
 import { expect, test } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+	await page.route('**/media/*/video', (route) =>
+		route.fulfill({ status: 200, contentType: 'video/mp4', body: '' })
+	);
+});
+
 test.describe('Home and navigation', () => {
-	test('search filters colors and opens the selected color page', async ({ page }) => {
+	test('search filters catalog media and opens the selected watch room', async ({ page }) => {
 		await page.goto('/');
 
-		await page.locator('.search-container input').fill('red');
-		await expect(page.locator('.color-card')).toHaveCount(1);
-		await page.locator('.color-card').click();
+		await page.locator('.search-container input').fill('The Example Movie');
+		const result = page.getByRole('link', { name: 'The Example Movie' });
+		await expect(result).toHaveCount(1);
+		await result.click();
 
-		await expect(page).toHaveURL(/\/colors\/red$/);
-		await expect(page.locator('.color-title')).toHaveText('Red');
+		await expect(page).toHaveURL(/\/watch_room\?media=00000000-0000-0000-0000-000000000001/);
+		await expect(page.locator('.film-info h2')).toHaveText('The Example Movie');
 	});
 
 	test('overview information dialog opens and closes', async ({ page }) => {
@@ -116,10 +123,12 @@ test.describe('Home and navigation', () => {
 test.describe('Movie and login flows', () => {
 	test('movie watch link opens the selected film in a watch room', async ({ page }) => {
 		await page.goto('/movies');
-		await page.locator('.watch-link').first().click();
+		const movie = page.getByRole('link', { name: 'The Example Movie' });
+		await expect(movie).toBeVisible();
+		await movie.click();
 
-		await expect(page.locator('.film-info h2')).toHaveText('Never Gonna Give You Up');
-		await expect(page).toHaveURL(/\/watch_room\?film=never-gonna-give-you-up&room=/);
+		await expect(page.locator('.film-info h2')).toHaveText('The Example Movie');
+		await expect(page).toHaveURL(/\/watch_room\?media=00000000-0000-0000-0000-000000000001/);
 	});
 
 	test('registration validates matching passwords before sending a request', async ({ page }) => {
