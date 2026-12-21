@@ -58,7 +58,7 @@
 	}
 
 	function startReply(msg: { id: string; senderName: string; text: string }) {
-		replyTo = { id: msg.id, senderName: msg.senderName, text: msg.text };
+		replyTo = replyTo?.id === msg.id ? null : { id: msg.id, senderName: msg.senderName, text: msg.text };
 	}
 
 	// Derived state from store
@@ -348,6 +348,7 @@
 			currentUserId={myUserId}
 			isDirectMessage={isDM}
 			channelName={currentChannelName}
+			replyingToId={replyTo?.id ?? null}
 			onReply={(message: ChatMessage) => startReply(message)}
 			onReact={reactToMessage}
 			onOpenProfile={openProfile}
