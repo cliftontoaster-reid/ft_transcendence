@@ -55,6 +55,28 @@
 		box-sizing: border-box;
 	}
 
+	.chat-sidebar .conversation {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	.chat-sidebar .chat-input-form {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.chat-sidebar .chat-input-form input {
+		flex: 1 1 0;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.chat-sidebar .chat-input-form .emoji-toggle {
+		flex: 0 0 44px;
+	}
+
 	.chat-sidebar .chat-messages {
 		flex: 1;
 		height: 0;
@@ -64,6 +86,7 @@
 	.chat-sidebar .chat-input-form button[type='submit'] {
 		width: 45px;
 		min-width: 45px;
+		flex: 0 0 45px;
 		height: 45px;
 		padding: 0;
 		font-size: 0;
@@ -127,12 +150,12 @@
 			height: 300px;
 		}
 
-		.chat-sidebar .chat-container > .contacts-sidebar.embedded {
+		.chat-sidebar .chat-container>.contacts-sidebar.embedded {
 			height: auto;
 			align-self: stretch;
 		}
 
-		.chat-sidebar .chat-container > .contacts-sidebar.embedded .contacts-panel {
+		.chat-sidebar .chat-container>.contacts-sidebar.embedded .contacts-panel {
 			height: 100%;
 		}
 
@@ -155,17 +178,17 @@
 				box-sizing: border-box;
 			}
 
-			.chat-sidebar .chat-container > .conversation {
+			.chat-sidebar .chat-container>.conversation {
 				min-width: 0;
 			}
 
-			.chat-sidebar .chat-container > .contacts-sidebar.embedded {
+			.chat-sidebar .chat-container>.contacts-sidebar.embedded {
 				flex: 0 0 clamp(100px, 30vw, 140px);
 				width: clamp(100px, 30vw, 140px);
 				min-width: 0;
 			}
 
-			.chat-sidebar .chat-container > .contacts-sidebar.embedded .contacts-panel {
+			.chat-sidebar .chat-container>.contacts-sidebar.embedded .contacts-panel {
 				border-top: 0;
 				border-left: 1px solid #27272a;
 			}

@@ -66,9 +66,7 @@
 		if (!currentUserId) return undefined;
 		return getReplies(messageId).find(
 			(reply) =>
-				reply.senderId === currentUserId &&
-				isEmojiReply(reply.text) &&
-				reply.text.trim() === emoji
+				reply.senderId === currentUserId && isEmojiReply(reply.text) && reply.text.trim() === emoji
 		);
 	}
 
@@ -98,9 +96,7 @@
 				: m.chat_empty_general()}
 		</p>
 	{:else}
-		{#each messages.filter(
-			(message) => !message.repliesTo || !isEmojiReply(message.text)
-		) as message (message.id)}
+		{#each messages.filter((message) => !message.repliesTo || !isEmojiReply(message.text)) as message (message.id)}
 			<div class="message-group" class:own={message.isOwn} class:other={!message.isOwn}>
 				<ChatMessage
 					{message}
@@ -159,30 +155,30 @@
 </div>
 
 <style>
-    .chat-messages {
-        display: flex;
-        flex: 1;
-        flex-direction: column;
-        gap: 0.75rem;
-        min-height: 0;
-        overflow-y: auto;
-        padding: 1rem;
-    }
+	.chat-messages {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 1rem;
+	}
 
-    .empty-chat {
-        align-self: center;
-        margin: auto 0;
-        color: #71717a;
-        font-size: 0.85rem;
-        text-align: center;
-    }
+	.empty-chat {
+		align-self: center;
+		margin: auto 0;
+		color: #71717a;
+		font-size: 0.85rem;
+		text-align: center;
+	}
 
-    .message-group {
-        display: flex;
-        width: 100%;
-        flex-direction: column;
-        gap: 0.35rem;
-    }
+	.message-group {
+		display: flex;
+		width: 100%;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
 
 	.message-group.own {
 		align-items: flex-end;
@@ -192,58 +188,68 @@
 		align-items: flex-start;
 	}
 
-    .reactions {
-        display: flex;
-        max-width: 80%;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-        margin-top: 0.25rem;
-    }
+	.reactions {
+		display: flex;
+		max-width: 80%;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.25rem;
+	}
 
-    .reactions.own {
-        align-self: flex-end;
-        justify-content: flex-end;
-    }
+	.reactions.own {
+		align-self: flex-end;
+		justify-content: flex-end;
+	}
 
-    .reactions.other {
-        align-self: flex-start;
-        justify-content: flex-start;
-    }
+	.reactions.other {
+		align-self: flex-start;
+		justify-content: flex-start;
+	}
 
-    .emoji-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-        padding: 0.2rem 0.55rem;
-        border: 1px solid #52525b;
-        border-radius: 999px;
-        background: #27272a;
-        color: #ffffff;
-        font-size: 0.9rem;
-        line-height: 1.2;
-        cursor: pointer;
-        transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
+	.emoji-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.2rem 0.55rem;
+		border: 1px solid #52525b;
+		border-radius: 999px;
+		background: #27272a;
+		color: #ffffff;
+		font-size: 0.9rem;
+		line-height: 1.2;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			background-color 0.15s ease;
+	}
 
-    .emoji-pill:hover {
-        border-color: #ffad5c;
-        background: #35242b;
-    }
-
-    .emoji-pill.reacted {
+	.emoji-pill:hover {
 		border-color: #ffad5c;
 		background: #35242b;
 	}
 
-    .reaction-count {
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: #e4e4e7;
-    }
+	.emoji-pill.reacted {
+		border-color: #ffad5c;
+		background: #35242b;
+	}
 
-    .reaction-wrapper {
+	.reaction-count {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #e4e4e7;
+	}
+
+	.reaction-wrapper {
 		position: relative;
 		display: inline-flex;
+		z-index: 0;
+		anchor-name: --reaction-anchor;
+		anchor-scope: --reaction-anchor;
+	}
+
+	.reaction-wrapper:hover,
+	.reaction-wrapper:focus-within {
+		z-index: 9999;
 	}
 
 	.reaction-popover {
@@ -258,29 +264,40 @@
 		padding: 0.5rem;
 		color: #ffffff;
 		box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
-		z-index: 50;
+		z-index: 10000;
 		pointer-events: none;
 	}
 
-    .popover-title {
-        display: block;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: #a1a1aa;
-        margin-bottom: 0.35rem;
-        border-bottom: 1px solid #27272a;
-        padding-bottom: 0.25rem;
-    }
+	@supports (position-anchor: --reaction-anchor) and (anchor-scope: --reaction-anchor) {
+		.reaction-popover {
+			position: fixed;
+			position-anchor: --reaction-anchor;
+			top: anchor(top);
+			bottom: auto;
+			left: anchor(center);
+			transform: translate(-50%, calc(-100% - 6px));
+			position-try-fallbacks: flip-block;
+		}
+	}
 
-    .reaction-popover ul {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        font-size: 0.85rem;
-        color: #f4f4f5;
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-    }
+	.popover-title {
+		display: block;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #a1a1aa;
+		margin-bottom: 0.35rem;
+		border-bottom: 1px solid #27272a;
+		padding-bottom: 0.25rem;
+	}
 
+	.reaction-popover ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.85rem;
+		color: #f4f4f5;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
 </style>
