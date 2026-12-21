@@ -14,7 +14,7 @@ pub mod recommendations;
 pub mod schema;
 pub mod types;
 
-use schema::{user_friends, users};
+use schema::{user_friend_requests, user_friends, users};
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("../../migrations");
 
@@ -176,6 +176,90 @@ pub fn list_user_friends(conn: &mut PgConnection, user_id: Uuid) -> QueryResult<
     .select(models::User::as_select())
     .order(users::username.asc().nulls_last())
     .load(conn)
+}
+
+pub fn send_user_friend_request(
+  conn: &mut PgConnection,
+  sender_id: Uuid,
+  recipient_id: Uuid,
+) -> QueryResult<()> {
+  diesel::insert_into(user_friend_requests::table)
+    .values(models::NewUserFriendRequest {
+      sender_id,
+      recipient_id,
+    })
+    .on_conflict_do_nothing()
+    .execute(conn)?;
+  Ok(())
+}
+
+pub fn list_incoming_friend_requests(
+  conn: &mut PgConnection,
+  recipient_id: Uuid,
+) -> QueryResult<Vec<models::User>> {
+  user_friend_requests::table
+    .inner_join(users::table.on(users::id.eq(user_friend_requests::sender_id)))
+    .filter(user_friend_requests::recipient_id.eq(recipient_id))
+    .filter(users::disabled.eq(false))
+    .select(models::User::as_select())
+    .order(users::username.asc().nulls_last())
+    .load(conn)
+}
+
+pub fn list_outgoing_friend_requests(
+  conn: &mut PgConnection,
+  sender_id: Uuid,
+) -> QueryResult<Vec<models::User>> {
+  user_friend_requests::table
+    .inner_join(users::table.on(users::id.eq(user_friend_requests::recipient_id)))
+    .filter(user_friend_requests::sender_id.eq(sender_id))
+    .filter(users::disabled.eq(false))
+    .select(models::User::as_select())
+    .order(users::username.asc().nulls_last())
+    .load(conn)
+}
+
+pub fn respond_to_friend_request(
+  conn: &mut PgConnection,
+  recipient_id: Uuid,
+  sender_id: Uuid,
+  accept: bool,
+) -> QueryResult<()> {
+  conn.transaction(|conn| {
+    let deleted = diesel::delete(
+      user_friend_requests::table
+        .filter(user_friend_requests::sender_id.eq(sender_id))
+        .filter(user_friend_requests::recipient_id.eq(recipient_id)),
+    )
+    .execute(conn)?;
+    if deleted == 0 {
+      return Err(DieselError::NotFound);
+    }
+
+    if accept {
+      diesel::delete(
+        user_friend_requests::table
+          .filter(user_friend_requests::sender_id.eq(recipient_id))
+          .filter(user_friend_requests::recipient_id.eq(sender_id)),
+      )
+      .execute(conn)?;
+      diesel::insert_into(user_friends::table)
+        .values((
+          user_friends::user_id.eq(recipient_id),
+          user_friends::friend_id.eq(sender_id),
+        ))
+        .on_conflict_do_nothing()
+        .execute(conn)?;
+      diesel::insert_into(user_friends::table)
+        .values((
+          user_friends::user_id.eq(sender_id),
+          user_friends::friend_id.eq(recipient_id),
+        ))
+        .on_conflict_do_nothing()
+        .execute(conn)?;
+    }
+    Ok(())
+  })
 }
 
 pub fn validate_profile(
