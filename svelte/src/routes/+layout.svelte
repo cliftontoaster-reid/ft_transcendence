@@ -64,16 +64,15 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-	if (e.key === 'Escape') {
-		menuOpen = false;
-		mobileMenuOpen = false;
+		if (e.key === 'Escape') {
+			menuOpen = false;
+			mobileMenuOpen = false;
 		}
 	}
 
 	function closeMobileMenu() {
-	mobileMenuOpen = false;
+		mobileMenuOpen = false;
 	}
-
 </script>
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
@@ -81,7 +80,6 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
-
 
 <!-- Navbar -->
 <header class="site-header">
@@ -101,10 +99,19 @@
 
 		<!-- Navigation desktop -->
 		<div class="nav-links desktop-nav">
-			<a href={resolve(localizeHref('/') as Pathname)} class="nav-item" data-sveltekit-reload title={m.nav_home({}, { locale: activeLocale })}>
+			<a
+				href={resolve(localizeHref('/') as Pathname)}
+				class="nav-item"
+				data-sveltekit-reload
+				title={m.nav_home({}, { locale: activeLocale })}
+			>
 				<Home class="icon" />
 			</a>
-			<a href={resolve(localizeHref('/movies') as Pathname)} class="nav-item" title={m.nav_movies({}, { locale: activeLocale })}>
+			<a
+				href={resolve(localizeHref('/movies') as Pathname)}
+				class="nav-item"
+				title={m.nav_movies({}, { locale: activeLocale })}
+			>
 				<Movie class="icon" />
 			</a>
 			<div class="settings-menu" bind:this={menuRef}>
@@ -121,7 +128,11 @@
 				</button>
 
 				{#if menuOpen}
-					<div class="settings-dropdown" role="menu" aria-label={m.nav_language({}, { locale: activeLocale })}>
+					<div
+						class="settings-dropdown"
+						role="menu"
+						aria-label={m.nav_language({}, { locale: activeLocale })}
+					>
 						<span class="dropdown-title">{m.nav_language({}, { locale: activeLocale })}</span>
 						{#each locales as locale (locale)}
 							<a
@@ -144,7 +155,11 @@
 				{/if}
 			</div>
 			{#if data.isLoggedIn}
-				<a href={resolve(localizeHref('/profile') as Pathname)} class="nav-item" title={m.nav_profile({}, { locale: activeLocale })}>
+				<a
+					href={resolve(localizeHref('/profile') as Pathname)}
+					class="nav-item"
+					title={m.nav_profile({}, { locale: activeLocale })}
+				>
 					<Person class="icon" />
 				</a>
 			{:else}
@@ -237,7 +252,6 @@
 	{/if}
 </header>
 
-
 <main class="site-main">
 	{#key activeLocale}
 		{@render children()}
@@ -271,7 +285,7 @@
 		width: 100%;
 		z-index: 1000;
 		background: linear-gradient(to bottom, rgba(0, 0, 0, 0.85));
-		padding: 1.2rem 2rem;
+		padding: 1.2rem 1.5rem;
 		box-sizing: border-box;
 	}
 
@@ -307,7 +321,7 @@
 		display: flex;
 		align-items: center;
 		gap: 1.5rem;
-		max-width: 1400px;
+		max-width: 1600px;
 		margin: 0 auto;
 	}
 
@@ -448,7 +462,9 @@
 		color: #ffad5c;
 		font-family: 'Hanken Grotesk', sans-serif;
 		text-align: center;
-		transition: background-color 0.2s ease, color 0.2s ease;
+		transition:
+			background-color 0.2s ease,
+			color 0.2s ease;
 	}
 
 	.dropdown-item:hover,
@@ -613,23 +629,23 @@
 		}
 
 		.footer-legal {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 0.75rem;
-		margin-bottom: 0.6rem;
-	}
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			gap: 0.75rem;
+			margin-bottom: 0.6rem;
+		}
 
-	.footer-legal a {
-		color: #ffad5c;
-		text-decoration: none;
-		transition: color 0.2s ease;
-	}
+		.footer-legal a {
+			color: #ffad5c;
+			text-decoration: none;
+			transition: color 0.2s ease;
+		}
 
-	.footer-legal a:hover,
-	.footer-legal a:focus-visible {
-		color: #ff7a1a;
-		text-decoration: underline;
-	}
+		.footer-legal a:hover,
+		.footer-legal a:focus-visible {
+			color: #ff7a1a;
+			text-decoration: underline;
+		}
 	}
 </style>
