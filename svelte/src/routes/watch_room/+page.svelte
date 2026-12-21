@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { replaceState } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { isUuid } from '$lib/uuid';
 	import type { PageData } from './$types';
 	import Chat from '$lib/components/chat/Chat.svelte';
@@ -16,17 +16,21 @@
 	const groupChannelId = $derived(
 		roomId ? `watch:${roomId.replaceAll('-', '').toLowerCase()}` : null
 	);
+
 	let isContactsOpen = $state(true);
-	let playerContainer: HTMLDivElement;
+	let playerContainer = $state<HTMLDivElement | undefined>(undefined);
 	let chatOverlay = $state<HTMLDivElement | undefined>(undefined);
 	let isFullscreen = $state(false);
 	let fullscreenError = $state('');
 	let showOverlayChat = $state(false);
 
-	let isVoiceCallActive = $state(true);
-	let isSpeakerLocked = $state(false);
-	let activeSpeaker = $state<{ name: string } | null>(null);
-	const activeSpeakerInitial = $derived(activeSpeaker?.name?.trim().charAt(0).toUpperCase() || '');
+	// [FACETIME / SPEAKER STATE]
+	// let isVoiceCallActive = $state(true);
+	// let isSpeakerLocked = $state(false);
+	// let activeSpeaker = $state<{ name: string } | null>(null);
+	// const activeSpeakerInitial = $derived(
+	// 	activeSpeaker?.name?.trim().charAt(0).toUpperCase() || ''
+	// );
 
 	let mouseX = $state(0);
 	let mouseY = $state(0);
@@ -36,6 +40,11 @@
 
 	let mouseTimer: ReturnType<typeof setTimeout> | undefined;
 	let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function clearTimers() {
+		clearTimeout(mouseTimer);
+		clearTimeout(cursorIdleTimer);
+	}
 
 	onMount(() => {
 		const url = new URL(window.location.href);
@@ -54,6 +63,10 @@
 		roomInviteUrl = url.toString();
 	});
 
+	onDestroy(() => {
+		clearTimers();
+	});
+
 	function handleBack() {
 		history.back();
 	}
@@ -62,6 +75,7 @@
 		fullscreenError = '';
 		try {
 			if (!document.fullscreenElement) {
+				if (!playerContainer) return;
 				await playerContainer.requestFullscreen();
 			} else {
 				await document.exitFullscreen();
@@ -80,6 +94,7 @@
 			isContactsOpen = true;
 			showOverlayChat = false;
 			isCursorVisible = false;
+			clearTimers();
 		}
 	}
 
@@ -120,7 +135,7 @@
 
 <main class="watch-page">
 	<div class="top-bar">
-		<button class="back-btn" type="button" onclick={handleBack}> ← Retour au catalogue </button>
+		<button class="back-btn" type="button" onclick={handleBack}>← Retour au catalogue</button>
 		<h1 class="room-title">Watch Room</h1>
 	</div>
 
@@ -135,8 +150,9 @@
 						title={data.film.title}
 						playbackState={groupChannelId ? chatStore.playbackStates[groupChannelId] : undefined}
 						onPlaybackChange={(positionSeconds, isPlaying) => {
-							if (groupChannelId)
+							if (groupChannelId) {
 								chatStore.updatePlayback(groupChannelId, positionSeconds, isPlaying);
+							}
 						}}
 					/>
 				{:else}
@@ -161,6 +177,7 @@
 						style="left: {mouseX}px; top: {mouseY}px;"
 					></div>
 
+					<!-- [FACETIME / PINNED FULLSCREEN SPEAKER]
 					{#if isVoiceCallActive && isSpeakerLocked}
 						<div
 							class="speaker-rect locked fullscreen-pinned"
@@ -175,6 +192,7 @@
 							{/if}
 						</div>
 					{/if}
+					-->
 
 					<div
 						class="fullscreen-chat-overlay"
@@ -184,6 +202,7 @@
 						style="--mouse-x: {chatMouseX}px; --mouse-y: {chatMouseY}px;"
 					>
 						<div class="chat-wrapper-inner">
+							<!-- [FACETIME / OVERLAY SPEAKER]
 							{#if isVoiceCallActive && !isSpeakerLocked}
 								<div class="speaker-rect">
 									{#if activeSpeaker}
@@ -194,9 +213,11 @@
 									{/if}
 								</div>
 							{/if}
+							-->
 							{#if groupChannelId}
 								<Chat variant="watch-room" {groupChannelId} {roomInviteUrl} />
 							{/if}
+							<!-- [FACETIME / OVERLAY LOCK BUTTON]
 							{#if isVoiceCallActive}
 								<button
 									class="speaker-lock-btn"
@@ -210,6 +231,7 @@
 									{isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
 								</button>
 							{/if}
+							-->
 							<button
 								class="contacts-toggle-tab"
 								type="button"
@@ -246,6 +268,7 @@
 
 		<aside class="chat-sidebar" aria-label="Watch room chat">
 			<div class="chat-wrapper-inner">
+				<!-- [FACETIME / SIDEBAR SPEAKER]
 				{#if isVoiceCallActive}
 					<div class="speaker-rect" class:locked={isSpeakerLocked}>
 						{#if activeSpeaker}
@@ -256,9 +279,11 @@
 						{/if}
 					</div>
 				{/if}
+				-->
 				{#if groupChannelId}
 					<Chat variant="watch-room" {groupChannelId} {roomInviteUrl} />
 				{/if}
+				<!-- [FACETIME / SIDEBAR LOCK BUTTON]
 				{#if isVoiceCallActive}
 					<button
 						class="speaker-lock-btn"
@@ -272,6 +297,7 @@
 						{isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
 					</button>
 				{/if}
+				-->
 				<button
 					class="contacts-toggle-tab"
 					type="button"
