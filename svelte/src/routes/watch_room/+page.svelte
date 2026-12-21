@@ -23,14 +23,16 @@
 	let isFullscreen = $state(false);
 	let fullscreenError = $state('');
 	let showOverlayChat = $state(false);
+	let isChatAnchored = $state(false);
+	let isTypingInChat = $state(false);
+	let showPlayerControls = $state(true);
+	let isPlaying = $state(false);
 
-	// [FACETIME / SPEAKER STATE]
-	// let isVoiceCallActive = $state(true);
-	// let isSpeakerLocked = $state(false);
-	// let activeSpeaker = $state<{ name: string } | null>(null);
-	// const activeSpeakerInitial = $derived(
-	// 	activeSpeaker?.name?.trim().charAt(0).toUpperCase() || ''
-	// );
+	let currentTime = $state(0);
+	let duration = $state(0);
+	const progressPercent = $derived(
+		duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0
+	);
 
 	let mouseX = $state(0);
 	let mouseY = $state(0);
@@ -41,9 +43,148 @@
 	let mouseTimer: ReturnType<typeof setTimeout> | undefined;
 	let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
 
+	function formatTimecode(seconds: number): string {
+		if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+		const total = Math.floor(seconds);
+		const hrs = Math.floor(total / 3600);
+		const mins = Math.floor((total % 3600) / 60);
+		const secs = total % 60;
+		const mm = String(mins).padStart(2, '0');
+		const ss = String(secs).padStart(2, '0');
+		return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+	}
+
+	function syncVideoMetrics() {
+		const videoEl = playerContainer?.querySelector('video');
+		if (!videoEl) return;
+		if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+			duration = videoEl.duration;
+		}
+		currentTime = videoEl.currentTime || 0;
+		isPlaying = !videoEl.paused;
+	}
+
+	function togglePlayPause() {
+		const videoEl = playerContainer?.querySelector('video');
+		if (!videoEl) return;
+		if (videoEl.paused) {
+			void videoEl.play();
+		} else {
+			videoEl.pause();
+		}
+	}
+
+	function handleSeek(event: Event) {
+		const target = event.currentTarget as HTMLInputElement;
+		const nextTime = Number(target.value);
+		currentTime = nextTime;
+
+		const videoEl = playerContainer?.querySelector('video');
+		if (videoEl) {
+			videoEl.currentTime = nextTime;
+		}
+		if (groupChannelId) {
+			chatStore.updatePlayback(groupChannelId, nextTime, isPlaying);
+		}
+	}
+
 	function clearTimers() {
 		clearTimeout(mouseTimer);
 		clearTimeout(cursorIdleTimer);
+	}
+
+	function scheduleControlsHide() {
+		clearTimeout(mouseTimer);
+		if (!isPlaying || isTypingInChat) {
+			showPlayerControls = true;
+			if (isTypingInChat && isFullscreen) {
+				showOverlayChat = true;
+			}
+			return;
+		}
+		mouseTimer = setTimeout(() => {
+			if (isTypingInChat) return;
+			showOverlayChat = false;
+			showPlayerControls = false;
+		}, 2500);
+	}
+
+	function isChatInputTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		if (
+			target.tagName === 'INPUT' ||
+			target.tagName === 'TEXTAREA' ||
+			target.isContentEditable
+		) {
+			return true;
+		}
+		return Boolean(
+			target.closest('.chat-container, .fullscreen-chat-overlay, .chat-sidebar, .message-composer')
+		);
+	}
+
+	function triggerChatSubmit(target: EventTarget | null) {
+		if (!(target instanceof HTMLElement)) return;
+		const form = target.closest('form');
+		if (form instanceof HTMLFormElement) {
+			form.requestSubmit();
+			return;
+		}
+		const composer = target.closest('.chat-container, .fullscreen-chat-overlay, .chat-sidebar');
+		const submitBtn = composer?.querySelector('button[type="submit"]');
+		if (submitBtn instanceof HTMLButtonElement) {
+			submitBtn.click();
+		}
+	}
+
+	function handleChatFocusIn(event: FocusEvent) {
+		if (!isChatInputTarget(event.target)) return;
+		isTypingInChat = true;
+		clearTimeout(mouseTimer);
+		showPlayerControls = true;
+		if (isFullscreen) {
+			showOverlayChat = true;
+			isChatAnchored = true;
+		}
+	}
+
+	function handleChatFocusOut(event: FocusEvent) {
+		const nextTarget = event.relatedTarget;
+		if (isChatInputTarget(nextTarget)) return;
+		isTypingInChat = false;
+		scheduleControlsHide();
+	}
+
+	function handleWindowKeyDown(event: KeyboardEvent) {
+		if (event.key === 'Enter' && isChatInputTarget(event.target)) {
+			if (event.shiftKey) {
+				event.preventDefault();
+				triggerChatSubmit(event.target);
+				isTypingInChat = false;
+				if (document.activeElement instanceof HTMLElement) {
+					document.activeElement.blur();
+				}
+				if (isFullscreen) {
+					showOverlayChat = false;
+				}
+				scheduleControlsHide();
+			} else {
+				isTypingInChat = true;
+				clearTimeout(mouseTimer);
+				showPlayerControls = true;
+				if (isFullscreen) {
+					showOverlayChat = true;
+					isChatAnchored = true;
+				}
+			}
+			return;
+		}
+
+		if (event.code === 'Space' || event.key === ' ') {
+			if (isChatInputTarget(event.target)) return;
+			event.preventDefault();
+			togglePlayPause();
+		}
 	}
 
 	onMount(() => {
@@ -61,15 +202,14 @@
 
 		roomId = selectedRoomId;
 		roomInviteUrl = url.toString();
+
+		const pollInterval = setInterval(syncVideoMetrics, 250);
+		return () => clearInterval(pollInterval);
 	});
 
 	onDestroy(() => {
 		clearTimers();
 	});
-
-	function handleBack() {
-		history.back();
-	}
 
 	async function toggleFullscreen() {
 		fullscreenError = '';
@@ -90,17 +230,23 @@
 		isFullscreen = !!document.fullscreenElement;
 		if (isFullscreen) {
 			isContactsOpen = false;
+			showOverlayChat = true;
+			isChatAnchored = true;
+			showPlayerControls = true;
+			scheduleControlsHide();
 		} else {
 			isContactsOpen = true;
 			showOverlayChat = false;
+			isChatAnchored = false;
+			isTypingInChat = false;
 			isCursorVisible = false;
-			clearTimers();
+			showPlayerControls = true;
+			clearTimeout(mouseTimer);
+			clearTimeout(cursorIdleTimer);
 		}
 	}
 
 	function handleMouseMove(event: MouseEvent) {
-		if (!isFullscreen) return;
-
 		if (playerContainer) {
 			const rect = playerContainer.getBoundingClientRect();
 			mouseX = event.clientX - rect.left;
@@ -113,17 +259,23 @@
 			chatMouseY = event.clientY - chatRect.top;
 		}
 
-		showOverlayChat = true;
-		clearTimeout(mouseTimer);
-		mouseTimer = setTimeout(() => {
-			showOverlayChat = false;
-		}, 2500);
+		showPlayerControls = true;
+		if (isFullscreen) {
+			showOverlayChat = true;
+			isChatAnchored = true;
+			isCursorVisible = true;
+			clearTimeout(cursorIdleTimer);
+			cursorIdleTimer = setTimeout(() => {
+				isCursorVisible = false;
+			}, 1200);
+		}
 
-		isCursorVisible = true;
-		clearTimeout(cursorIdleTimer);
-		cursorIdleTimer = setTimeout(() => {
-			isCursorVisible = false;
-		}, 1200);
+		scheduleControlsHide();
+	}
+
+	function handleMouseLeave() {
+		if (!isPlaying || isTypingInChat) return;
+		showPlayerControls = false;
 	}
 </script>
 
@@ -131,126 +283,166 @@
 	<title>{data.film ? `${data.film.title} - Watch Room` : 'Watch Room'}</title>
 </svelte:head>
 
+<svelte:window onkeydown={handleWindowKeyDown} />
 <svelte:document onfullscreenchange={handleFullscreenChange} />
 
 <main class="watch-page">
-	<div class="top-bar">
-		<button class="back-btn" type="button" onclick={handleBack}>← Retour au catalogue</button>
-		<h1 class="room-title">Watch Room</h1>
-	</div>
-
 	<div class="watch-layout" class:contacts-hidden={!isContactsOpen}>
 		<section class="video-section">
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="player-wrapper" bind:this={playerContainer} onmousemove={handleMouseMove}>
-				{#if data.film}
-					<VideoPlayer
-						videoUrl={data.film.src}
-						poster={data.film.poster}
-						title={data.film.title}
-						playbackState={groupChannelId ? chatStore.playbackStates[groupChannelId] : undefined}
-						onPlaybackChange={(positionSeconds, isPlaying) => {
-							if (groupChannelId) {
-								chatStore.updatePlayback(groupChannelId, positionSeconds, isPlaying);
-							}
-						}}
-					/>
-				{:else}
-					<div class="empty-watch" role="status">{m.home_library_empty()}</div>
-				{/if}
-
-				<button
-					class="fullscreen-btn"
-					class:visible={!isFullscreen}
-					type="button"
-					onclick={toggleFullscreen}
-					title="Fullscreen"
-					aria-label="Toggle fullscreen"
+			<div class="player-stage">
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class="player-wrapper"
+					class:fullscreen-active={isFullscreen}
+					class:controls-visible={showPlayerControls}
+					class:chat-anchored={isChatAnchored}
+					bind:this={playerContainer}
+					onmousemove={handleMouseMove}
+					onmouseleave={handleMouseLeave}
 				>
-					⛶
-				</button>
+					{#if data.film}
+						<VideoPlayer
+							videoUrl={data.film.src}
+							poster={data.film.poster}
+							title={data.film.title}
+							playbackState={groupChannelId ? chatStore.playbackStates[groupChannelId] : undefined}
+							onPlaybackChange={(positionSeconds, playing) => {
+								isPlaying = playing;
+								currentTime = positionSeconds;
+								syncVideoMetrics();
+								if (!playing) {
+									showPlayerControls = true;
+									clearTimeout(mouseTimer);
+								} else {
+									scheduleControlsHide();
+								}
+								if (groupChannelId) {
+									chatStore.updatePlayback(groupChannelId, positionSeconds, playing);
+								}
+							}}
+						/>
+					{:else}
+						<div class="empty-watch" role="status">{m.home_library_empty()}</div>
+					{/if}
 
-				{#if isFullscreen}
-					<div
-						class="dionysus-cursor"
-						class:visible={isCursorVisible}
-						style="left: {mouseX}px; top: {mouseY}px;"
-					></div>
-
-					<!-- [FACETIME / PINNED FULLSCREEN SPEAKER]
-					{#if isVoiceCallActive && isSpeakerLocked}
-						<div
-							class="speaker-rect locked fullscreen-pinned"
-							class:contacts-hidden={!isContactsOpen}
-							class:chat-open={showOverlayChat}
-						>
-							{#if activeSpeaker}
-								<span class="speaker-avatar">{activeSpeakerInitial}</span>
-								<span class="speaker-name">{activeSpeaker.name}</span>
-							{:else}
-								<span class="speaker-name">Voice Standby</span>
-							{/if}
+					{#if isFullscreen}
+						<div class="transport-dock fullscreen" aria-label="Playback controls">
+							<button
+								class="transport-play-btn"
+								type="button"
+								onclick={togglePlayPause}
+								title={isPlaying ? 'Pause' : 'Play'}
+								aria-label={isPlaying ? 'Pause' : 'Play'}
+							>
+								{isPlaying ? '❚❚' : '▶'}
+							</button>
+							<div class="timecode-bar" aria-label="Playback timeline">
+								<div class="timecode-track">
+									<div class="timecode-fill" style="width: {progressPercent}%;"></div>
+									<div class="timecode-thumb" style="left: {progressPercent}%;"></div>
+									<input
+										class="timecode-range"
+										type="range"
+										min="0"
+										max={duration || 100}
+										step="0.1"
+										value={currentTime}
+										aria-label="Seek video position"
+										oninput={handleSeek}
+									/>
+								</div>
+								<span class="timecode-readout">
+									{formatTimecode(currentTime)} / {formatTimecode(duration)}
+								</span>
+							</div>
 						</div>
 					{/if}
-					-->
 
-					<div
-						class="fullscreen-chat-overlay"
-						class:visible={showOverlayChat}
-						class:contacts-hidden={!isContactsOpen}
-						bind:this={chatOverlay}
-						style="--mouse-x: {chatMouseX}px; --mouse-y: {chatMouseY}px;"
+					<button
+						class="fullscreen-btn"
+						class:visible={!isFullscreen && showPlayerControls}
+						type="button"
+						onclick={toggleFullscreen}
+						title="Fullscreen"
+						aria-label="Toggle fullscreen"
 					>
-						<div class="chat-wrapper-inner">
-							<!-- [FACETIME / OVERLAY SPEAKER]
-							{#if isVoiceCallActive && !isSpeakerLocked}
-								<div class="speaker-rect">
-									{#if activeSpeaker}
-										<span class="speaker-avatar">{activeSpeakerInitial}</span>
-										<span class="speaker-name">{activeSpeaker.name}</span>
-									{:else}
-										<span class="speaker-name">Voice Standby</span>
-									{/if}
-								</div>
-							{/if}
-							-->
-							{#if groupChannelId}
-								<Chat variant="watch-room" {groupChannelId} {roomInviteUrl} />
-							{/if}
-							<!-- [FACETIME / OVERLAY LOCK BUTTON]
-							{#if isVoiceCallActive}
+						⛶
+					</button>
+
+					{#if isFullscreen}
+						<div
+							class="dionysus-cursor"
+							class:visible={isCursorVisible}
+							style="left: {mouseX}px; top: {mouseY}px;"
+						></div>
+
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div
+							class="fullscreen-chat-overlay"
+							class:visible={showOverlayChat}
+							class:contacts-hidden={!isContactsOpen}
+							bind:this={chatOverlay}
+							style="--mouse-x: {chatMouseX}px; --mouse-y: {chatMouseY}px;"
+							onfocusin={handleChatFocusIn}
+							onfocusout={handleChatFocusOut}
+						>
+							<div class="chat-wrapper-inner">
+								{#if groupChannelId}
+									<Chat variant="watch-room" {groupChannelId} {roomInviteUrl} />
+								{/if}
 								<button
-									class="speaker-lock-btn"
-									class:locked={isSpeakerLocked}
+									class="contacts-toggle-tab"
 									type="button"
-									onclick={() => (isSpeakerLocked = !isSpeakerLocked)}
-									title={isSpeakerLocked ? 'Unlock camera' : 'Lock camera'}
-									aria-label={isSpeakerLocked ? 'Unlock camera' : 'Lock camera'}
-									aria-pressed={isSpeakerLocked}
+									onclick={() => (isContactsOpen = !isContactsOpen)}
+									title={isContactsOpen ? 'Hide contacts' : 'Show contacts'}
+									aria-label={isContactsOpen ? 'Hide contacts' : 'Show contacts'}
+									aria-expanded={isContactsOpen}
 								>
-									{isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
+									{isContactsOpen ? '›' : '‹'}
 								</button>
-							{/if}
-							-->
-							<button
-								class="contacts-toggle-tab"
-								type="button"
-								onclick={() => (isContactsOpen = !isContactsOpen)}
-								title={isContactsOpen ? 'Hide contacts' : 'Show contacts'}
-								aria-label={isContactsOpen ? 'Hide contacts' : 'Show contacts'}
-								aria-expanded={isContactsOpen}
-							>
-								{isContactsOpen ? '›' : '‹'}
-							</button>
-							<button
-								class="fullscreen-toggle-btn"
-								type="button"
-								onclick={toggleFullscreen}
-								title="Exit fullscreen"
-								aria-label="Exit fullscreen"
-							>
-								⛶
-							</button>
+								<button
+									class="fullscreen-toggle-btn"
+									type="button"
+									onclick={toggleFullscreen}
+									title="Exit fullscreen"
+									aria-label="Exit fullscreen"
+								>
+									⛶
+								</button>
+							</div>
+						</div>
+					{/if}
+				</div>
+
+				{#if !isFullscreen && data.film}
+					<div class="transport-dock docked" aria-label="Player controls">
+						<button
+							class="transport-play-btn"
+							type="button"
+							onclick={togglePlayPause}
+							title={isPlaying ? 'Pause' : 'Play'}
+							aria-label={isPlaying ? 'Pause' : 'Play'}
+						>
+							{isPlaying ? '❚❚' : '▶'}
+						</button>
+						<div class="timecode-bar" aria-label="Playback timeline">
+							<div class="timecode-track">
+								<div class="timecode-fill" style="width: {progressPercent}%;"></div>
+								<div class="timecode-thumb" style="left: {progressPercent}%;"></div>
+								<input
+									class="timecode-range"
+									type="range"
+									min="0"
+									max={duration || 100}
+									step="0.1"
+									value={currentTime}
+									aria-label="Seek video position"
+									oninput={handleSeek}
+								/>
+							</div>
+							<span class="timecode-readout">
+								{formatTimecode(currentTime)} / {formatTimecode(duration)}
+							</span>
 						</div>
 					</div>
 				{/if}
@@ -266,38 +458,17 @@
 			{/if}
 		</section>
 
-		<aside class="chat-sidebar" aria-label="Watch room chat">
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<aside
+			class="chat-sidebar"
+			aria-label="Watch room chat"
+			onfocusin={handleChatFocusIn}
+			onfocusout={handleChatFocusOut}
+		>
 			<div class="chat-wrapper-inner">
-				<!-- [FACETIME / SIDEBAR SPEAKER]
-				{#if isVoiceCallActive}
-					<div class="speaker-rect" class:locked={isSpeakerLocked}>
-						{#if activeSpeaker}
-							<span class="speaker-avatar">{activeSpeakerInitial}</span>
-							<span class="speaker-name">{activeSpeaker.name}</span>
-						{:else}
-							<span class="speaker-name">Voice Standby</span>
-						{/if}
-					</div>
-				{/if}
-				-->
 				{#if groupChannelId}
 					<Chat variant="watch-room" {groupChannelId} {roomInviteUrl} />
 				{/if}
-				<!-- [FACETIME / SIDEBAR LOCK BUTTON]
-				{#if isVoiceCallActive}
-					<button
-						class="speaker-lock-btn"
-						class:locked={isSpeakerLocked}
-						type="button"
-						onclick={() => (isSpeakerLocked = !isSpeakerLocked)}
-						title={isSpeakerLocked ? 'Unlock camera' : 'Lock camera'}
-						aria-label={isSpeakerLocked ? 'Unlock camera' : 'Lock camera'}
-						aria-pressed={isSpeakerLocked}
-					>
-						{isSpeakerLocked ? '🔒\uFE0E' : '🔓\uFE0E'}
-					</button>
-				{/if}
-				-->
 				<button
 					class="contacts-toggle-tab"
 					type="button"
@@ -314,29 +485,6 @@
 </main>
 
 <style>
-	.back-btn {
-		min-height: 44px;
-		padding: 0.5rem 0.75rem;
-		color: inherit;
-		background: #27272a;
-		border: 1px solid #52525b;
-		border-radius: 6px;
-		cursor: pointer;
-	}
-
-	.back-btn:hover {
-		background: #3f3f46;
-	}
-
-	.back-btn:active {
-		background: #18181b;
-	}
-
-	.back-btn:focus-visible {
-		outline: 2px solid #ffffff;
-		outline-offset: 2px;
-	}
-
 	.watch-error {
 		margin: 0.75rem 0;
 		color: #fca5a5;
