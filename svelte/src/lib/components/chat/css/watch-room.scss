@@ -2,6 +2,12 @@
    Watch Room Layout & Theme
    ========================================================================== */
 
+$room-orange: #f97316;
+$room-orange-bright: #fb923c;
+$room-orange-deep: #c2410c;
+$room-orange-surface: rgba(249, 115, 22, 0.14);
+$room-orange-border: rgba(251, 146, 60, 0.45);
+
 .watch-page {
   min-height: 100vh;
   background-color: #0f0f0f;
@@ -10,19 +16,6 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-}
-
-.top-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-}
-
-.room-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin: 0;
 }
 
 .watch-layout {
@@ -37,12 +30,6 @@
     .contacts-toggle-tab {
       right: 12px;
     }
-
-    /* [FACETIME / SPEAKER LOCK BUTTON]
-    .speaker-lock-btn {
-      right: 48px;
-    }
-    */
   }
 }
 
@@ -53,7 +40,17 @@
   min-width: 0;
 }
 
+.player-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
 .player-wrapper {
+  --chat-overlay-width: 400px;
+  --chat-safe-right: 0px;
+  --chat-anchor-offset: 0px;
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -62,13 +59,39 @@
   background: #000000;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 
+  &.fullscreen-active,
+  &:fullscreen,
+  &:has(.fullscreen-chat-overlay.visible) {
+    --chat-safe-right: var(--chat-overlay-width);
+    --chat-anchor-offset: calc(var(--chat-overlay-width) * -0.5);
+  }
+
+  &.chat-anchored {
+    --chat-safe-right: var(--chat-overlay-width);
+    --chat-anchor-offset: calc(var(--chat-overlay-width) * -0.5);
+  }
+
+  > :is(button[aria-label*="play" i], .play-btn, .play-button, .vjs-big-play-button),
+  :not(.transport-dock) > :is(button[aria-label*="play" i], .play-btn, .play-button, .vjs-big-play-button),
+  :is(
+    .video-title,
+    .film-title,
+    .player-title,
+    .video-header,
+    .overlay-title,
+    [class*="title-overlay"],
+    [class*="video-title"],
+    [data-video-title]
+  ) {
+    display: none !important;
+  }
+
   &:fullscreen {
     width: 100vw;
     height: 100vh;
     aspect-ratio: auto;
     border-radius: 0;
 
-    /* Completely hide default native cursor across the entire fullscreen player */
     cursor: none !important;
     * {
       cursor: none !important;
@@ -80,10 +103,151 @@
   font-size: 1.5rem;
   font-weight: 600;
   margin: 0;
+  color: $room-orange;
 }
 
 /* ==========================================================================
-   Custom Compact Cursor (Purple Fill with Idle Fade-Out)
+   Transport Dock
+   ========================================================================== */
+
+.transport-dock {
+  --control-height: 44px;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+
+  &.docked {
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #18181b;
+    border: 1px solid #27272a;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+
+  &.fullscreen {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    width: min(724px, calc(100% - var(--chat-safe-right) - 136px));
+    min-width: 240px;
+    z-index: 45;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(calc(-50% + var(--chat-anchor-offset)), 10px);
+    transition:
+      opacity 0.25s ease,
+      transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+    .player-wrapper.controls-visible & {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(calc(-50% + var(--chat-anchor-offset)), 0);
+    }
+  }
+}
+
+.transport-play-btn {
+  flex: 0 0 var(--control-height);
+  width: var(--control-height);
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border-radius: 12px;
+  background: radial-gradient(circle at 38% 32%, #323238 0%, #27272a 65%, #18181b 100%);
+  border: 1.5px solid #9333ea;
+  color: #f59e0b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.8),
+    inset 0 0 10px rgba(249, 115, 22, 0.22),
+    0 0 14px rgba(147, 51, 234, 0.4);
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: #c084fc;
+    color: #fbbf24;
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.9),
+      inset 0 0 12px rgba(251, 146, 60, 0.3),
+      0 0 18px rgba(249, 115, 22, 0.45),
+      0 0 22px rgba(192, 132, 252, 0.6);
+  }
+}
+
+.timecode-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-height);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #18181b;
+  border: 1.5px solid #9333ea;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85), 0 0 14px rgba(249, 115, 22, 0.2);
+}
+
+.timecode-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 48px;
+  height: 8px;
+  border-radius: 999px;
+  background: #9333ea;
+  overflow: visible;
+  cursor: pointer;
+}
+
+.timecode-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ea580c 0%, $room-orange 100%);
+  transition: width 0.08s linear;
+}
+
+.timecode-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 2px solid #27272a;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.75);
+  pointer-events: none;
+}
+
+.timecode-range {
+  position: absolute;
+  inset: -8px 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.timecode-readout {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #f59e0b;
+  user-select: none;
+}
+
+/* ==========================================================================
+   Custom Cursor
    ========================================================================== */
 
 .dionysus-cursor {
@@ -98,7 +262,6 @@
   box-shadow: 0 0 10px rgba(168, 85, 247, 0.75);
   pointer-events: none;
   z-index: 100;
-
   opacity: 0;
   transition: opacity 0.3s ease, transform 0.05s linear;
 
@@ -108,106 +271,13 @@
 }
 
 /* ==========================================================================
-   [FACETIME / SPEAKER] Centered 16:9 Active-Speaker Rectangle
-   ========================================================================== */
-/*
-.speaker-rect {
-  position: absolute;
-  top: 80px;
-  left: calc((100% - 170px) / 2);
-  transform: translateX(-50%) scale(0.97);
-  width: 210px;
-  max-width: calc(100% - 194px);
-  aspect-ratio: 16 / 9;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: linear-gradient(150deg, #18181b 0%, #18181b 100%);
-  border: 1px solid rgba(212, 175, 55, 0.15);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
-  box-sizing: border-box;
-  opacity: 0;
-  pointer-events: auto;
-  transition:
-    right 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.35s ease,
-    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    background 0.4s ease,
-    border-color 0.35s ease;
-
-  &:hover,
-  &.locked {
-    opacity: 1;
-    transform: translateX(-50%) scale(1);
-    background: linear-gradient(150deg, #4a101d 0%, #2e1065 65%, #18181b 100%);
-    border-color: rgba(212, 175, 55, 0.55);
-  }
-}
-
-.player-wrapper .speaker-rect.fullscreen-pinned,
-.speaker-rect.fullscreen-pinned {
-  top: 80px;
-  left: auto;
-  right: 200px;
-  transform: translateX(50%) scale(1) !important;
-  max-width: calc(400px - 24px);
-  opacity: 1 !important;
-  z-index: 40;
-  background: linear-gradient(150deg, #4a101d 0%, #2e1065 65%, #18181b 100%);
-  border-color: rgba(212, 175, 55, 0.55);
-
-  &.chat-open:not(.contacts-hidden) {
-    right: calc(400px - ((400px - 170px) / 2));
-    max-width: calc(400px - 194px);
-  }
-}
-
-.watch-layout.contacts-hidden .speaker-rect:not(.fullscreen-pinned),
-.fullscreen-chat-overlay.contacts-hidden .speaker-rect:not(.fullscreen-pinned) {
-  left: 50%;
-  max-width: calc(100% - 24px);
-}
-
-.speaker-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #6b1424 0%, #7e22ce 100%);
-  border: 1.5px solid rgba(212, 175, 55, 0.55);
-  color: #ffffff;
-  font-size: 0.9rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.speaker-name {
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: #f4f4f5;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-*/
-
-/* ==========================================================================
    Buttons & Controls
    ========================================================================== */
 
 .fullscreen-btn {
   position: absolute;
   bottom: 16px;
-  right: 16px;
+  right: calc(16px + var(--chat-safe-right));
   z-index: 25;
   width: 36px;
   height: 36px;
@@ -222,7 +292,11 @@
   font-size: 1.1rem;
   backdrop-filter: blur(4px);
   opacity: 0;
-  transition: opacity 0.3s ease, background 0.2s ease, transform 0.1s ease;
+  transition:
+    right 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.3s ease,
+    background 0.2s ease,
+    transform 0.1s ease;
   pointer-events: none;
 
   &.visible {
@@ -236,47 +310,6 @@
     transform: scale(1.05);
   }
 }
-
-/* [FACETIME / SPEAKER LOCK BUTTON]
-.speaker-lock-btn {
-  position: absolute;
-  top: 14px;
-  right: 208px;
-  z-index: 50;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  background: #27272a;
-  border: 1px solid #3f3f46;
-  color: #e4e4e7;
-  font-variant-emoji: text;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 0.85rem;
-  line-height: 1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-  transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-
-  &:hover {
-    background: #7e22ce;
-    border-color: #a855f7;
-    color: #ffffff;
-  }
-
-  &.locked {
-    background: #4a101d;
-    border-color: rgba(212, 175, 55, 0.65);
-    color: #ffffff;
-  }
-}
-
-.fullscreen-chat-overlay.contacts-hidden .speaker-lock-btn {
-  right: 48px;
-}
-*/
 
 .contacts-toggle-tab {
   position: absolute;
@@ -301,7 +334,7 @@
   &:hover {
     background: #7e22ce;
     border-color: #a855f7;
-    color: #ffffff;
+    color: $room-orange;
   }
 }
 
@@ -329,18 +362,18 @@
   &:hover {
     background: #7e22ce;
     border-color: #a855f7;
-    color: #ffffff;
-    transform: scale(1.00);
+    color: $room-orange;
   }
 }
 
 /* ==========================================================================
-   Chat Sidebar & Overlay
+   Chat Sidebar & Overlay (Dark Original + Retracted Height)
    ========================================================================== */
 
 .chat-sidebar {
-  height: calc(100vh - 140px);
-  min-height: 500px;
+  align-self: start;
+  height: clamp(320px, calc(100vh - 220px), 640px);
+  min-height: 320px;
   background: rgba(24, 24, 27, 0.75);
   border: 1px solid #27272a;
   border-radius: 12px;
@@ -358,12 +391,22 @@
   overflow: hidden;
 }
 
+/* Only the "Watch Room chat" title/label is orange */
+.chat-sidebar,
+.fullscreen-chat-overlay {
+  .chat-title,
+  .watch-room-chat-title,
+  .watch-room-chat-label {
+    color: $room-orange;
+  }
+}
+
 .fullscreen-chat-overlay {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 400px;
+  width: var(--chat-overlay-width, 400px);
   background: radial-gradient(
     circle 260px at var(--mouse-x) var(--mouse-y),
     rgba(18, 18, 20, 0.85) 0%,
@@ -392,7 +435,6 @@
     }
   }
 
-  /* Internal chat components transparency overrides */
   .chat-container,
   .conversation,
   .chat-sidebar,
@@ -405,7 +447,7 @@
 
   .message,
   .message-bubble {
-    background: rgba(255, 255, 255, 0.06) !important;
+    background: $room-orange-surface !important;
     backdrop-filter: blur(4px);
   }
 
@@ -421,6 +463,7 @@
   height: 100% !important;
   width: 100% !important;
   overflow: hidden !important;
+  color: #ffffff !important;
 
   .conversation {
     flex: 1 !important;
@@ -470,17 +513,11 @@
         display: block !important;
         font-size: 1rem !important;
         line-height: 1 !important;
-        color: #ffffff !important;
+        color: $room-orange !important;
         transform: translateY(-0.5px);
       }
     }
   }
-}
-
-.chat-container > .contacts-sidebar.has-active-contact {
-  position: relative;
-  z-index: 2;
-  overflow: visible !important;
 }
 
 .watch-layout.contacts-hidden .chat-container aside,
@@ -506,6 +543,6 @@
     gap: 16px;
   }
   .chat-sidebar {
-    height: 450px;
+    height: 360px;
   }
 }
