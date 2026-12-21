@@ -204,11 +204,11 @@ The client browser communicates over HTTPS/WSS with the reverse proxy, which rou
 
 ```bash
 # Build the containers
-make build
+make all
 
-# Start the application
-make up
 ```
+
+[Open website here: https://localhost:4443](https://localhost:4443).
 
 ---
 

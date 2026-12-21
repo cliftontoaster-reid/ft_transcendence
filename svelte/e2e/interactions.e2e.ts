@@ -235,7 +235,7 @@ test.describe('Chat and friends UI', () => {
 		await friendsPanel.getByRole('button', { name: 'Add friend' }).click();
 		await page.locator('#new-contact-username').fill('@grace');
 		await page.locator('.add-contact-form button[type="submit"]').click();
-		await expect(friendsPanel.getByText('Grace Hopper')).toBeVisible();
+		await expect(friendsPanel.getByText('Grace Hopper', { exact: true })).toBeVisible();
 
 		await friendsPanel.getByRole('button', { name: 'Ada Lovelace' }).click();
 		await friendsPanel.getByRole('menuitem', { name: 'Remove friend' }).click();
