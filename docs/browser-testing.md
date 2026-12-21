@@ -26,14 +26,21 @@ bun install
 bun run test:e2e
 ```
 
+`test:e2e` uses the system Chrome and does not download additional browsers. To run the full
+Chromium, Firefox, and WebKit matrix (requires enough disk space for browser downloads):
+
+```bash
+bun run test:e2e:all
+```
+
 Via Playwright editor
 
 ```bash
 bunx playwright test --ui
 ```
 
-The `test:e2e` script installs Chrome, Firefox, and WebKit, then runs the `*.e2e.ts` / `*.e2e.js`
-tests. To list the scenarios and browser projects without executing them:
+The E2E scripts run the `*.e2e.ts` / `*.e2e.js` tests. To list the scenarios and browser projects
+without executing them:
 
 ```bash
 bunx playwright test --list

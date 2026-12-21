@@ -4,7 +4,7 @@
 	"version": "0.0.1",
 	"type": "module",
 	"scripts": {
-		"generate:proto": "cd .. && buf generate",
+		"generate:proto": "cd .. && docker run --rm -v \"$PWD:/workspace\" -w /workspace bufbuild/buf:latest generate",
 		"dev": "bun run generate:proto && vite dev",
 		"build": "bun run generate:proto && vite build",
 		"preview": "vite preview",
@@ -15,7 +15,8 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
-		"test:e2e": "playwright install chrome firefox webkit && playwright test"
+		"test:e2e": "playwright test --project=Chrome",
+		"test:e2e:all": "playwright install chromium firefox webkit && playwright test"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
