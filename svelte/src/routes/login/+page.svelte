@@ -84,15 +84,6 @@
 
 			<div class="password-label">
 				<label for="password">{m.login_label_password()}</label>
-				{#if mode === 'login'}
-					<button
-						class="forgot-password"
-						type="button"
-						onclick={() => (error = m.login_password_reset_unavailable())}
-					>
-						{m.login_forgot_password()}
-					</button>
-				{/if}
 			</div>
 			<input
 				id="password"
@@ -244,15 +235,6 @@
 		justify-content: space-between;
 		align-items: center;
 		margin-top: 0.45rem;
-	}
-
-	.forgot-password {
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: #ffad5c;
-		font: inherit;
-		cursor: pointer;
 	}
 
 	input {
